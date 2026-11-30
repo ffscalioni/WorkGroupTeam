@@ -351,6 +351,11 @@ function valHtmlRelatorio_(v, meta) {
  */
 function apiDDRegistrarValidacao(resumo) {
   const ctx = AuthService.exigirMembro(AuthService.obterContexto());
+  // Tela antiga (Dicionario.html anterior) manda o resumo em "regras", sem "verificacoes": o PDF sairia zerado.
+  if (!resumo || !Array.isArray(resumo.verificacoes) || !resumo.kpis) {
+    throw new Error('A tela do Dicionário está desatualizada em relação ao servidor. Cole o dist/3_Dicionario.html no arquivo ' +
+      'Dicionario.html do Apps Script, crie uma nova versão da implantação, recarregue a página (Ctrl+F5) e valide o arquivo de novo.');
+  }
   const v = valNormalizarResumo_(resumo);
   if (!/^[A-Za-z0-9_.-]{1,20}$/.test(v.codReporte)) throw new Error('Código do regulatório inválido.');
   if (!v.arquivo) throw new Error('Informe o nome do arquivo validado.');
