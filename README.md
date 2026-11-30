@@ -25,8 +25,16 @@ Valida um arquivo regulatório XML contra os data quality checks **dos campos CD
 - **Formato da regra (JSON, versão 2):** `{"v":2,"nome":"...","escopo":"Op","filtro":"qtd('Inf') == 0","teste":"preenchido(ProvConsttd)","chave":"IPOC","encontrado":"ProvConsttd","esperado":"valor"}`. Em vez de `teste`: `unico` (valor que não pode repetir) ou `grupo: {por, conta}` com `$n` no teste. Não executável: `{"v":2,"manual":true,"categoria":"Fonte externa","motivo":"..."}`. As expressões aceitam atributos (`Tp`, `Cli.Tp`, `raiz.CNPJ`, `ContInstFinRes4966.VlrContBr`), operadores (`== != < <= > >= && || ! in [..] + - * / ? :`), variáveis (`$dtBase`, `$fimMes`, `$mesAtual`, `$hoje`, `$arquivo`) e funções (`preenchido`, `regex`, `data`, `dias`, `cpf`, `cnpj`, `zeros`, `qtd`, `valor`, `valores`, `anexo` etc.). São interpretadas por um leitor próprio, sem `eval`. A versão 1 (`{"tipo":"dominio","elemento":"Cli","atributo":"TpCtrl","valores":["01","02"]}`) continua aceita.
 - **Estrutura:** confere a codificação, o elemento raiz, a abertura e o fechamento das tags, o `TotalCli` contra a quantidade de `<Cli>` (verificação INT-01) e a data-base.
 - **Ocorrências** (até 50 por verificação na tela e 10 no PDF) aparecem com CPF/CNPJ mascarados.
-- **Registrar validação** gera um PDF no Drive, na pasta "DD - Validações de Arquivos Regulatórios" (criada no 1º uso, ID em `DD_VAL_PASTA_ID` nas Script Properties), e grava uma linha na aba `DD_Validacoes` da planilha do Dicionário.
-- **Endpoints** (`src/ValidacaoArquivo.gs`): `apiDDSalvarRegraCheck` e `apiDDSalvarRegrasEmLote` (Gestor/Admin), `apiDDListarValidacoes` e `apiDDRegistrarValidacao` (qualquer membro).
+- **Clique numa linha do relatório** (ou num código de DQ na cobertura e nos não executados) para abrir o data quality check: descrição, campo, dimensão, prioridade, regra usada, resultado e ocorrências.
+- **Registrar validação** gera um PDF no Drive, na pasta "DD - Validações de Arquivos Regulatórios" (criada no 1º uso, ID em `DD_VAL_PASTA_ID` nas Script Properties), grava uma linha na aba `DD_Validacoes` e abre um **issue de data quality** por verificação com falha (FALHA, ALERTA ou ERRO) na aba `DD_Issues` da planilha do Dicionário.
+- **Endpoints** (`src/ValidacaoArquivo.gs`): `apiDDSalvarRegraCheck` e `apiDDSalvarRegrasEmLote` (Gestor/Admin), `apiDDListarValidacoes`, `apiDDRegistrarValidacao`, `apiDDListarIssues` e `apiDDTratarIssue` (qualquer membro; reabrir um issue tratado só Gestor/Admin).
+
+## Dicionário de Dados — aba "🚩 Issues de data quality"
+- Um issue por verificação com falha em cada validação registrada, com os DQs, o critério, as falhas e as ocorrências (mascaradas).
+- **Agrupado por reporte e por análise** (data e hora da validação, arquivo, data-base, quem validou e o PDF). Indicadores de pendentes, tratados e análises com pendência; a aba mostra o número de pendentes.
+- **Tratar:** clique no issue, registre a **justificativa** e a **ação** e marque como tratado (as duas são obrigatórias). Dá para salvar antes de marcar. Fica gravado quem tratou e quando.
+- **Issues tratados** aparecem numa lista própria; Gestor ou Admin pode reabrir um issue.
+- Mesmo padrão do Hub: a tela muda na hora e grava em segundo plano (1º RAM do servidor, 2º planilha); edição manual na aba `DD_Issues` recarrega a RAM pelo gatilho onEdit.
 - **Permissão nova:** o projeto passa a usar o Drive (`DriveApp`). Na 1ª execução depois da atualização, o Apps Script pede para autorizar o acesso ao Drive.
 
 ## Como Subir para o Google Apps Script via VS Code

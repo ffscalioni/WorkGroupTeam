@@ -264,7 +264,7 @@ function ddAquecerCache_() {
   Object.values(DD_CONFIG.SHEETS).forEach(nomeAba => {
     versao = CacheManager.salvarEntidadePaginada(nomeAba, ddLerAba_(ss, nomeAba), DD_CONFIG.VERSION_KEY);
   });
-  // Histórico da aba "Validar arquivo" (DD_Validacoes, ver ValidacaoArquivo.gs)
+  // Histórico da aba "Validar arquivo" e issues de data quality (DD_Validacoes e DD_Issues, ver ValidacaoArquivo.gs)
   return valAquecerCache_(ss) || versao;
 }
 
@@ -275,7 +275,7 @@ function ddAquecerCache_() {
 function aoEditarDicionarioManualmente(e) {
   if (!e || !e.range) return;
   const nomeAba = e.range.getSheet().getName();
-  if (nomeAba === VAL_CONFIG.SHEET) { valAquecerCache_(e.source); return; }
+  if (nomeAba === VAL_CONFIG.SHEET || nomeAba === VAL_CONFIG.ISSUES) { valAquecerCache_(e.source); return; }
   if (Object.values(DD_CONFIG.SHEETS).indexOf(nomeAba) === -1) return;
   CacheManager.salvarEntidadePaginada(nomeAba, ddLerAba_(e.source, nomeAba), DD_CONFIG.VERSION_KEY);
 }

@@ -105,6 +105,17 @@
   .dq-filtros{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px} .dq-filtros button{border:1px solid var(--border);background:#fff;border-radius:6px;padding:6px 12px;cursor:pointer}
   .dq-filtros button.on{background:#004481;color:#fff;border-color:#004481}
   #vResultado details summary{cursor:pointer;color:#004481;font-size:12px}
+  #dqTabela tbody tr[data-vi]:hover,#vResultado tr[data-dq]:hover{background:#eff6ff}
+  .dq-chip[data-dq]{cursor:pointer}
+  /* Aba "Issues de data quality" */
+  .igrupo{border:1px solid var(--border);border-radius:10px;margin-bottom:12px;background:#fff}
+  .igrupo > .itop{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;padding:10px 12px;background:#f8fafc;border-bottom:1px solid var(--border);border-radius:10px 10px 0 0}
+  .igrupo .itop b{font-size:14px}
+  .ianalise{padding:8px 12px 10px;border-top:1px dashed var(--border)}
+  .ianalise:first-of-type{border-top:none}
+  .ianalise .ihd{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:6px;font-size:12px;color:var(--muted)}
+  .ianalise .ihd b{color:var(--text)}
+  .itexto{white-space:pre-wrap;word-break:break-word}
 </style>
 </head>
 <body>
@@ -123,6 +134,7 @@
   <button class="tab on" data-aba="regs">🗂️ Inventário de Regulatórios</button>
   <button class="tab" data-aba="campos">🧬 Campos, Lineage & Data Quality</button>
   <button class="tab" data-aba="validar">🧪 Validar arquivo</button>
+  <button class="tab" data-aba="issues">🚩 Issues de data quality <span class="bdg b-dan hidden" id="nIssuesPend"></span></button>
 </div>
 
 <main>
@@ -192,11 +204,30 @@
       <tbody id="tbValidacoes"></tbody>
     </table></div>
   </div>
+
+  <!-- ABA 4: ISSUES DE DATA QUALITY (um por verificação com falha em cada validação registrada) -->
+  <div class="box hidden" id="aba-issues">
+    <div class="kpis" id="kpisIssues"></div>
+    <div class="filtros">
+      <div class="f" style="min-width:260px"><label>Reporte</label><select id="iRep"></select></div>
+      <div class="f"><label>Situação</label><select id="iSit"><option value="Pendente">Pendentes</option><option value="Tratado">Tratados</option><option value="">Todos</option></select></div>
+      <div class="f" style="flex:1;min-width:200px"><label>Busca</label><input id="iBusca" placeholder="DQ, critério, campo, arquivo, justificativa..."></div>
+    </div>
+    <div class="vnota">Cada falha de uma validação registrada vira um issue. Clique no issue para registrar a <b>justificativa</b> e a <b>ação</b> e marcá-lo como tratado.</div>
+    <div id="iGrupos"></div>
+    <div class="sec-t">Issues tratados</div>
+    <div class="tblwrap" style="max-height:420px"><table>
+      <thead><tr><th>Tratado em</th><th>Reporte</th><th>Análise</th><th>DQs</th><th>Critério</th><th>Justificativa</th><th>Ação</th><th>Por</th></tr></thead>
+      <tbody id="tbIssuesTratados"></tbody>
+    </table></div>
+  </div>
 </main>
 <!-- Popups de edição e inclusão -->
 <div class="modal hidden" id="mdReg"><div class="modal-box"><div class="modal-top"><button type="button" data-fechar="mdReg" title="Fechar (Esc)">✕</button></div><div class="det" id="detReg"></div></div></div>
 <div class="modal hidden" id="mdCampo"><div class="modal-box"><div class="modal-top"><button type="button" data-fechar="mdCampo" title="Fechar (Esc)">✕</button></div><div class="det" id="detCampo"></div></div></div>
 <div class="modal hidden" id="mdRegra"><div class="modal-box"><div class="modal-top"><button type="button" data-fechar="mdRegra" title="Fechar (Esc)">✕</button></div><div class="det" id="detRegra"></div></div></div>
+<div class="modal hidden" id="mdDq"><div class="modal-box"><div class="modal-top"><button type="button" data-fechar="mdDq" title="Fechar (Esc)">✕</button></div><div class="det" id="detDq"></div></div></div>
+<div class="modal hidden" id="mdIssue"><div class="modal-box"><div class="modal-top"><button type="button" data-fechar="mdIssue" title="Fechar (Esc)">✕</button></div><div class="det" id="detIssue"></div></div></div>
 <div id="toast"></div>
 
 <script>
@@ -270,6 +301,7 @@
     if (DD.planilhaUrl) { $('lnkPlanilha').href = DD.planilhaUrl; $('lnkPlanilha').classList.remove('hidden'); }
     iniciarTela();
     if (abaAtual === 'validar') carregarValidacoes(); // alguém pode ter registrado uma validação
+    if (TEM_SERVIDOR) carregarIssues(); // e tratado ou aberto issues (o contador da aba fica sempre atualizado)
   }
   /** @param {*} [arg2] segundo argumento, só para endpoints que recebem dois (ex.: apiDDSalvarRegraCheck) */
   function chamar(nomeFn, arg, aoTerminar, arg2) {
@@ -1350,8 +1382,8 @@
     })()
   };
 
-  const CHAVE_IA = 'DD_VAL_REGRAS_IA_V2', CHAVE_VALIDACOES = 'DD_HUB_V4_VALIDACOES';
-  const VAL = { arquivo: null, rodando: false, cancelar: false, resultado: null, validacoes: [], regrasIA: {}, iaStatus: '', regras: [] };
+  const CHAVE_IA = 'DD_VAL_REGRAS_IA_V2', CHAVE_VALIDACOES = 'DD_HUB_V4_VALIDACOES', CHAVE_ISSUES = 'DD_HUB_V4_ISSUES';
+  const VAL = { arquivo: null, rodando: false, cancelar: false, resultado: null, validacoes: [], issues: [], iRepPref: '', regrasIA: {}, iaStatus: '', regras: [] };
   let abaAtual = 'regs';
   try { VAL.regrasIA = JSON.parse(localStorage.getItem(CHAVE_IA) || '{}') || {}; } catch (e) {}
 
@@ -1685,6 +1717,7 @@
         ids: v.ids, nome: p0.nome || VALX.descrever(p0), entidade: p0.entidade || (it0.c ? it0.c.bloco : ''), fonte: 'XML',
         campo: it0.c ? it0.c.dado : '', atributo: it0.c ? it0.c.atributo : '', tipo: it0.k.tipo || 'Outros', prioridade: v.prioridade,
         descricao: it0.k.descricao || '', nota: notas.join(' ') + (v.erro ? ' Erro: ' + v.erro : ''), origem: v.origem,
+        regra: v.partes.map(p => (p.escopo ? '[' + p.escopo + '] ' : '') + (p.filtro ? 'se ' + p.filtro + ': ' : '') + (p.unico ? 'único ' + p.unico : p.teste)).join(' · '),
         status: statusVerificacao(v), avaliados: v.avaliados, falhas: v.falhas, exemplos: v.exemplos
       };
     });
@@ -1787,7 +1820,7 @@
       const q = r.catalogo.filter(x => x.idCampo === c.id);
       const ex = q.filter(x => ['OK', 'FALHA', 'ALERTA', 'N/A'].indexOf(x.status) > -1).length;
       const pior = q.some(x => x.status === 'FALHA') ? 'FALHA' : q.some(x => x.status === 'ALERTA') ? 'ALERTA' : ex ? 'OK' : 'NÃO EXECUTADA';
-      const chips = q.map(x => `<span class="dq-chip ${cls(x.status)}" title="${esc(x.status + ' — ' + x.descricao + (x.motivo ? ' | ' + x.motivo : ''))}">${esc(x.dq)}</span>`).join('');
+      const chips = q.map(x => `<span class="dq-chip ${cls(x.status)}" data-dq="${esc(x.dq)}" title="${esc(x.status + ' — ' + x.descricao + (x.motivo ? ' | ' + x.motivo : ''))}">${esc(x.dq)}</span>`).join('');
       return `<tr><td>${pill(pior)}</td><td class="dq-mono">${esc(c.id)}</td><td><b>${esc(c.dado)}</b><div class="cmut dq-mono">${esc(c.atributo)}</div></td>
         <td>${esc(c.bloco)}</td><td class="dq-num">${q.length}</td><td class="dq-num">${ex}</td><td>${chips || '<span class="cmut">sem DQ no Dicionário</span>'}</td></tr>`;
     }).join('');
@@ -1797,7 +1830,7 @@
       const det = v.falhas ? `<details><summary>Ver ${fmtN(v.falhas)} ocorrência(s)</summary><table class="dq-inner"><thead><tr><th>Chave</th><th>Encontrado</th><th>Esperado</th></tr></thead><tbody>
         ${v.exemplos.map(e => `<tr><td>${esc(e.chave)}</td><td>${esc(e.encontrado)}</td><td>${esc(e.esperado)}</td></tr>`).join('')}</tbody></table>
         ${v.falhas > v.exemplos.length ? `<div class="cmut">… e mais ${fmtN(v.falhas - v.exemplos.length)} registro(s).</div>` : ''}</details>` : '';
-      return `<tr data-status="${esc(v.status)}"><td>${pill(v.status)}</td><td>${v.ids.map(id => `<span class="dq-id">${esc(id)}</span>`).join(' ')}</td>
+      return `<tr data-status="${esc(v.status)}" data-vi="${r.verificacoes.indexOf(v)}" title="Clique para ver o data quality check"><td>${pill(v.status)}</td><td>${v.ids.map(id => `<span class="dq-id">${esc(id)}</span>`).join(' ')}</td>
         <td><b>${esc(v.nome)}</b> <span class="dq-tag">CDE</span>${v.descricao ? `<div class="cmut">Dicionário: ${esc(v.descricao)}</div>` : ''}${v.nota ? `<div class="dq-note">${esc(v.nota)}</div>` : ''}${det}</td>
         <td>${esc(v.entidade)}</td><td>${esc(v.fonte)}</td><td>${esc(v.campo || '—')}<div class="cmut dq-mono">${esc(v.atributo || '')}</div></td>
         <td>${esc(v.tipo)}</td><td>${esc(v.prioridade)}</td><td class="dq-num">${fmtN(v.avaliados)}</td><td class="dq-num">${fmtN(v.falhas)}</td><td class="dq-num">${pct.toFixed(1)}%</td></tr>`;
@@ -1805,7 +1838,7 @@
     const ne = r.catalogo.filter(x => x.status === 'NÃO EXECUTADA').sort((a, b) => a.categoria.localeCompare(b.categoria) || a.dq.localeCompare(b.dq, 'pt-BR', { numeric: true }));
     const cats = {};
     ne.forEach(x => { cats[x.categoria] = (cats[x.categoria] || 0) + 1; });
-    const linhasNe = ne.map(x => `<tr><td>${esc(x.categoria)}</td><td class="dq-mono">${esc(x.dq)}</td><td class="dq-mono">${esc(x.idCampo)}</td>
+    const linhasNe = ne.map(x => `<tr data-dq="${esc(x.dq)}" title="Clique para ver o data quality check"><td>${esc(x.categoria)}</td><td class="dq-mono">${esc(x.dq)}</td><td class="dq-mono">${esc(x.idCampo)}</td>
       <td>${x.descricao ? esc(x.descricao) : '<span class="cmut">(sem descrição)</span>'}</td><td>${esc(x.motivo)}</td></tr>`).join('');
     return `
       <div class="dq-head"><b>Data Quality · ${esc(r.codReporte)}${r.nomeReporte ? ' — ' + esc(r.nomeReporte) : ''}</b>
@@ -1842,6 +1875,14 @@
           : 'Modo demonstração: o registro e o PDF só funcionam publicado no Apps Script.'}</span>
       </div>`;
     $('btnRegistrarVal').onclick = registrarValidacao;
+    // Clique numa linha do relatório (ou num código de DQ): abre o data quality check
+    $('vResultado').onclick = ev => {
+      if (ev.target.closest('details, a, button')) return;
+      const tr = ev.target.closest('tr[data-vi]');
+      if (tr) return abrirDetalheDq(r.verificacoes[Number(tr.getAttribute('data-vi'))]);
+      const el = ev.target.closest('[data-dq]');
+      if (el) abrirDetalheDq(r.verificacoes.find(v => v.ids.indexOf(el.getAttribute('data-dq')) > -1) || null, el.getAttribute('data-dq'));
+    };
     document.querySelectorAll('#dqFiltros button').forEach(b => b.onclick = ev => {
       ev.stopPropagation();
       document.querySelectorAll('#dqFiltros button').forEach(x => x.classList.toggle('on', x === b));
@@ -1862,8 +1903,12 @@
         VAL.validacoes.unshift(reg); salvarValidacoesLocal(); renderValidacoes();
         if (res.versaoCache) { DD.versaoCache = String(res.versaoCache); salvarCacheLocal(); }
         btn.innerText = '✓ Validação registrada';
-        $('vRegistroInfo').innerHTML = `Registro ${esc(reg.id)}` + (/^https:\/{2}/.test(reg.pdfUrl || '') ? ` · <a target="_blank" rel="noopener" href="${esc(reg.pdfUrl)}">abrir o PDF</a>` : '');
-        toast('Validação registrada.');
+        const novos = (res.issues || []).filter(x => !VAL.issues.some(y => y.id === x.id));
+        VAL.issues = novos.concat(VAL.issues); salvarIssuesLocal(); renderIssues();
+        $('vRegistroInfo').innerHTML = `Registro ${esc(reg.id)}` + (/^https:\/{2}/.test(reg.pdfUrl || '') ? ` · <a target="_blank" rel="noopener" href="${esc(reg.pdfUrl)}">abrir o PDF</a>` : '') +
+          (novos.length ? ` · <a href="#" id="lnkIssues">${novos.length} issue(s) de data quality aberto(s)</a>` : ' · nenhuma falha: nenhum issue aberto');
+        if ($('lnkIssues')) $('lnkIssues').onclick = ev => { ev.preventDefault(); VAL.iRepPref = reg.codReporte; $('iSit').value = 'Pendente'; trocarAba('issues'); };
+        toast('Validação registrada' + (novos.length ? ` · ${novos.length} issue(s) aberto(s).` : '.'));
       })
       .withFailureHandler(err => {
         btn.disabled = false; btn.innerText = '📄 Registrar validação e gerar PDF';
@@ -1899,6 +1944,207 @@
         : 'Modo demonstração: o histórico fica na planilha do Apps Script.'}</td></tr>`;
   }
 
+  /* ---------- detalhe do data quality check (clique numa linha do relatório) ---------- */
+  function pillStatus(s) { return `<span class="dq-pill ${STATUS_CLASSE[s] || 'NE'}">${esc(s)}</span>`; }
+  function tabelaOcorrencias(exemplos, total) {
+    if (!exemplos || !exemplos.length) return '<div class="cmut">Nenhuma ocorrência.</div>';
+    return `<div class="tblwrap" style="max-height:320px"><table class="dq-inner"><thead><tr><th>Chave</th><th>Encontrado</th><th>Esperado</th></tr></thead><tbody>
+      ${exemplos.map(e => `<tr><td>${esc(e.chave)}</td><td>${esc(e.encontrado)}</td><td>${esc(e.esperado)}</td></tr>`).join('')}</tbody></table></div>
+      ${total > exemplos.length ? `<div class="cmut">… e mais ${fmtN(total - exemplos.length)} registro(s).</div>` : ''}`;
+  }
+  /** Popup com os data quality checks de uma verificação (ou de um DQ só) e o resultado na validação atual. */
+  function abrirDetalheDq(v, dqId) {
+    const ids = v ? v.ids.filter(id => /^DQ-/.test(id)) : [dqId];
+    const cod = VAL.resultado ? VAL.resultado.codReporte : $('vRep').value;
+    const regras = cod === $('vRep').value && VAL.regras.length ? VAL.regras : montarRegras(cod);
+    const checks = ids.map(id => {
+      const k = DD.checks.find(x => x.id === id) || { id, descricao: '' };
+      const c = campoDoCheck(k) || {};
+      const it = regras.find(x => x.k.id === id);
+      const cat = VAL.resultado ? VAL.resultado.catalogo.find(x => x.dq === id) : null;
+      const pend = VAL.issues.filter(x => x.status !== 'Tratado' && String(x.dqs).split(', ').indexOf(id) > -1).length;
+      return `<div class="chk"><div class="top"><b>${esc(id)} — ${esc(c.dado || k.idCampo || '')}</b><span>${cat ? pillStatus(cat.status) : ''}
+          ${pend ? ` <span class="bdg b-dan">${pend} issue(s) pendente(s)</span>` : ''}</span></div>
+        <div class="mut">Campo ${esc(k.idCampo || '-')} · bloco ${esc(c.bloco || '-')} · atributo <code>${esc(c.atributo || '-')}</code>${ehCde(c) ? ' · <span class="bdg b-cde">CDE</span>' : ''}
+          · dimensão ${esc(k.tipo || '-')} · prioridade ${esc(k.prioridade || '-')}${k.base ? ' · base ' + esc(k.base) : ''}${k.origem ? ' · origem ' + esc(k.origem) : ''}</div>
+        <div>${k.descricao ? esc(k.descricao) : '<span class="cmut">(sem descrição no Dicionário)</span>'}</div>
+        <div class="vnota">${it ? bdgOrigem(it.origem) + ' ' + (it.partes ? '<code>' + esc(textoRegra(it)) + '</code>' : esc((it.categoria ? it.categoria + ': ' : '') + it.motivo)) : ''}
+          ${cat && cat.motivo ? ' · ' + esc(cat.motivo) : ''}</div>
+        ${it ? `<button class="sec" data-abrir-regra="${esc(id)}">Ver ou editar a regra</button>` : ''}</div>`;
+    }).join('');
+    const pct = v && v.avaliados ? ((v.avaliados - v.falhas) / v.avaliados * 100).toFixed(1) + '%' : '-';
+    $('detDq').innerHTML = `
+      <h3>${v ? esc(v.nome) : esc(dqId)}</h3>
+      <div class="mut">${v ? `${pillStatus(v.status)} · ${esc(v.entidade || '-')} · fonte ${esc(v.fonte || '-')} · dimensão ${esc(v.tipo || '-')} · prioridade ${esc(v.prioridade || '-')}` : 'Data quality check não executado nesta validação'}</div>
+      ${v ? `<div class="kpis"><div class="kpi"><b>${fmtN(v.avaliados)}</b><span>Avaliados</span></div><div class="kpi"><b style="color:var(--danger)">${fmtN(v.falhas)}</b><span>Falhas</span></div>
+        <div class="kpi"><b>${pct}</b><span>% OK</span></div></div>
+        ${v.regra ? `<div class="vnota">Verificação executada: <code>${esc(v.regra)}</code></div>` : ''}${v.nota ? `<div class="dq-note">${esc(v.nota)}</div>` : ''}` : ''}
+      <div class="sec-t">Data quality check${ids.length > 1 ? 's cobertos' : ''} no Dicionário</div>
+      ${checks}
+      ${v ? `<div class="sec-t">Ocorrências (CPF/CNPJ mascarados)</div>${tabelaOcorrencias(v.exemplos, v.falhas)}` : ''}`;
+    $('detDq').querySelectorAll('[data-abrir-regra]').forEach(b => b.onclick = () => { fecharModal('mdDq'); abrirRegra(b.getAttribute('data-abrir-regra')); });
+    abrirModal('mdDq');
+  }
+
+  /* ---------- ABA 4: issues de data quality ----------
+     O servidor abre um issue por verificação com falha (FALHA, ALERTA ou ERRO) quando a validação é registrada.
+     Tratar = registrar justificativa e ação. Mesma ordem do restante: tela na hora (otimista), depois RAM e planilha. */
+  function salvarIssuesLocal() {
+    if (!TEM_SERVIDOR) return;
+    try { localStorage.setItem(CHAVE_ISSUES, JSON.stringify(VAL.issues)); } catch (e) {}
+  }
+  function carregarIssues() {
+    if (!TEM_SERVIDOR) { renderIssues(); return; }
+    if (!VAL.issues.length) {
+      try { VAL.issues = JSON.parse(localStorage.getItem(CHAVE_ISSUES) || '[]') || []; } catch (e) {}
+      renderIssues();
+    }
+    google.script.run
+      .withSuccessHandler(res => {
+        if (OPERACOES_EM_BACKGROUND > 0) return; // há gravação em andamento: a próxima leitura traz o estado final
+        VAL.issues = (res && res.issues) || []; salvarIssuesLocal(); renderIssues();
+      })
+      .withFailureHandler(err => { $('iGrupos').innerHTML = `<div class="vazio">${esc(err.message)}</div>`; })
+      .apiDDListarIssues();
+  }
+  function issuePendente(x) { return x.status !== 'Tratado'; }
+  function filtrarIssues() {
+    const rep = $('iRep').value, q = $('iBusca').value.toLowerCase();
+    return VAL.issues.filter(x => (!rep || x.codReporte === rep) &&
+      (!q || [x.id, x.dqs, x.criterio, x.campo, x.atributo, x.arquivo, x.dtBase, x.justificativa, x.acao, x.tratadoPor].join(' ').toLowerCase().includes(q)));
+  }
+  function renderIssues() {
+    const pendTotal = VAL.issues.filter(issuePendente).length;
+    $('nIssuesPend').innerText = pendTotal;
+    $('nIssuesPend').classList.toggle('hidden', !pendTotal);
+    const sel = $('iRep'), atual = VAL.iRepPref || sel.value;
+    VAL.iRepPref = '';
+    const cods = unicos(VAL.issues.map(x => x.codReporte));
+    sel.innerHTML = '<option value="">Todos os reportes</option>' + cods.map(c => {
+      const r = DD.regs.find(x => x.cod === c);
+      const n = VAL.issues.filter(x => x.codReporte === c && issuePendente(x)).length;
+      return `<option value="${esc(c)}">${esc(c)} — ${esc(r ? r.nome : '')}${n ? ` (${n} pendente${n > 1 ? 's' : ''})` : ''}</option>`;
+    }).join('');
+    sel.value = cods.indexOf(atual) > -1 ? atual : '';
+    const base = filtrarIssues(), sit = $('iSit').value;
+    const pend = base.filter(issuePendente), trat = base.filter(x => !issuePendente(x));
+    const analisesPend = unicos(pend.map(x => x.idValidacao)).length;
+    $('kpisIssues').innerHTML = `
+      <div class="kpi"><b style="color:var(--danger)">${pend.length}</b><span>Pendentes de tratamento</span></div>
+      <div class="kpi"><b style="color:var(--ok)">${trat.length}</b><span>Tratados</span></div>
+      <div class="kpi"><b>${base.length}</b><span>Total de issues</span></div>
+      <div class="kpi"><b>${analisesPend}</b><span>Análises com pendência</span></div>
+      <div class="kpi"><b>${base.length ? Math.round(trat.length / base.length * 100) : 0}%</b><span>Tratados no total</span></div>`;
+    const lista = base.filter(x => !sit || (sit === 'Tratado' ? !issuePendente(x) : issuePendente(x)));
+    // Agrupado: reporte › análise (validação registrada), análises mais recentes primeiro
+    const porRep = {};
+    lista.forEach(x => { ((porRep[x.codReporte] = porRep[x.codReporte] || {})[x.idValidacao] = porRep[x.codReporte][x.idValidacao] || []).push(x); });
+    const linha = x => `<tr data-issue="${esc(x.id)}">
+      <td><span class="bdg ${issuePendente(x) ? 'b-dan' : 'b-ok'}">${esc(issuePendente(x) ? 'Pendente' : 'Tratado')}</span></td>
+      <td>${String(x.dqs || '').split(', ').map(id => `<span class="dq-id">${esc(id)}</span>`).join(' ')}</td>
+      <td><b>${esc(x.criterio)}</b><div class="cmut">${esc(x.campo || '')} <code>${esc(x.atributo || '')}</code></div></td>
+      <td>${pillStatus(x.statusDq)}<div class="cmut">${esc(x.prioridade)}</div></td>
+      <td class="dq-num">${fmtN(x.falhas)} / ${fmtN(x.avaliados)}</td>
+      <td>${x.justificativa ? `<div class="itexto"><b>Justificativa:</b> ${esc(x.justificativa)}</div>` : '<span class="cmut">sem justificativa</span>'}
+        ${x.acao ? `<div class="itexto"><b>Ação:</b> ${esc(x.acao)}</div>` : ''}
+        ${!issuePendente(x) ? `<div class="cmut">Tratado por ${esc(x.tratadoPor)} em ${esc(x.tratadoEm)}</div>` : ''}</td></tr>`;
+    $('iGrupos').innerHTML = Object.keys(porRep).sort().map(cod => {
+      const r = DD.regs.find(x => x.cod === cod);
+      const todos = base.filter(x => x.codReporte === cod);
+      const nP = todos.filter(issuePendente).length;
+      const analises = Object.keys(porRep[cod]).map(id => porRep[cod][id]).sort((a, b) => String(b[0].dataAnalise).localeCompare(String(a[0].dataAnalise)));
+      return `<div class="igrupo"><div class="itop"><b>${esc(cod)}${r ? ' — ' + esc(r.nome) : ''}</b>
+          <span><span class="bdg b-dan">${nP} pendente${nP === 1 ? '' : 's'}</span> <span class="bdg b-ok">${todos.length - nP} tratado${todos.length - nP === 1 ? '' : 's'}</span></span></div>
+        ${analises.map(itens => {
+          const a = itens[0], doLote = base.filter(x => x.idValidacao === a.idValidacao), p = doLote.filter(issuePendente).length;
+          return `<div class="ianalise"><div class="ihd">Análise de <b>${esc(a.dataAnalise)}</b> · ${esc(a.arquivo)} · data-base <b>${esc(a.dtBase || '-')}</b> · por ${esc(a.analisadoPor)}
+              · <span class="bdg ${p ? 'b-dan' : 'b-ok'}">${p} pendente${p === 1 ? '' : 's'} de ${doLote.length}</span>
+              ${/^https:\/{2}/.test(a.pdfUrl || '') ? `<a target="_blank" rel="noopener" href="${esc(a.pdfUrl)}">📄 PDF da análise</a>` : ''}</div>
+            <div class="tblwrap" style="max-height:none"><table><thead><tr><th>Situação</th><th>DQs</th><th>Critério</th><th>Resultado</th><th>Falhas</th><th>Justificativa e ação</th></tr></thead>
+              <tbody>${itens.map(linha).join('')}</tbody></table></div></div>`;
+        }).join('')}</div>`;
+    }).join('') || `<div class="vazio">${TEM_SERVIDOR ? (VAL.issues.length ? 'Nenhum issue para este filtro.' : 'Nenhum issue: as falhas viram issues quando a validação é registrada na aba 🧪 Validar arquivo.')
+      : 'Modo demonstração: os issues ficam na planilha do Apps Script.'}</div>`;
+    $('tbIssuesTratados').innerHTML = trat.slice().sort((a, b) => String(b.tratadoEm).localeCompare(String(a.tratadoEm))).map(x => `<tr data-issue="${esc(x.id)}">
+      <td>${esc(x.tratadoEm)}</td><td>${esc(x.codReporte)}</td><td>${esc(x.dataAnalise)}<div class="cmut">${esc(x.arquivo)} · ${esc(x.dtBase)}</div></td>
+      <td>${esc(x.dqs)}</td><td>${esc(x.criterio)}</td><td class="itexto">${esc(x.justificativa)}</td><td class="itexto">${esc(x.acao)}</td><td>${esc(x.tratadoPor)}</td></tr>`).join('')
+      || '<tr><td colspan="8" class="vazio">Nenhum issue tratado para este filtro.</td></tr>';
+  }
+  function abrirIssue(id) {
+    const x = VAL.issues.find(i => i.id === id);
+    if (!x) return;
+    let exemplos = [];
+    try { exemplos = JSON.parse(x.exemplos || '[]') || []; } catch (e) {}
+    const pendente = issuePendente(x), ro = pendente && TEM_SERVIDOR ? '' : 'disabled';
+    const dqs = String(x.dqs || '').split(', ').filter(Boolean);
+    $('detIssue').innerHTML = `
+      <h3>${esc(x.criterio)}</h3>
+      <div class="mut">${esc(x.id)} · <span class="bdg ${pendente ? 'b-dan' : 'b-ok'}">${pendente ? 'Pendente' : 'Tratado'}</span> · ${pillStatus(x.statusDq)} · prioridade ${esc(x.prioridade)} · dimensão ${esc(x.dimensao || '-')}</div>
+      <div class="g2">
+        <div><b>Reporte</b><br>${esc(x.codReporte)}</div>
+        <div><b>Análise</b><br>${esc(x.dataAnalise)} · por ${esc(x.analisadoPor)}${/^https:\/{2}/.test(x.pdfUrl || '') ? ` · <a target="_blank" rel="noopener" href="${esc(x.pdfUrl)}">📄 PDF</a>` : ''}</div>
+        <div><b>Arquivo</b><br>${esc(x.arquivo)} · data-base ${esc(x.dtBase || '-')}</div>
+        <div><b>Falhas</b><br>${fmtN(x.falhas)} de ${fmtN(x.avaliados)} registros avaliados</div>
+      </div>
+      <div class="sec-t">Data quality check${dqs.length > 1 ? 's' : ''}</div>
+      ${dqs.map(dq => { const k = DD.checks.find(c => c.id === dq) || {}; const c = campoDoCheck(k) || {};
+        return `<div class="chk"><b>${esc(dq)}</b> — ${esc(c.dado || x.campo || '')} <code>${esc(c.atributo || x.atributo || '')}</code><div>${esc(k.descricao || '')}</div></div>`; }).join('')}
+      <div class="sec-t">Ocorrências (CPF/CNPJ mascarados)</div>
+      ${tabelaOcorrencias(exemplos, Number(x.falhas) || 0)}
+      <div class="sec-t">Tratamento</div>
+      <div class="f" style="margin-bottom:8px"><label>Justificativa *</label><textarea id="is_just" ${ro} placeholder="Por que a falha aconteceu (causa, se é esperada, impacto)">${esc(x.justificativa)}</textarea></div>
+      <div class="f" style="margin-bottom:8px"><label>Ação *</label><textarea id="is_acao" ${ro} placeholder="O que foi ou será feito (correção, responsável, prazo, reenvio)">${esc(x.acao)}</textarea></div>
+      ${x.atualizadoEm ? `<div class="vnota">Última alteração por ${esc(x.atualizadoPor)} em ${esc(x.atualizadoEm)}${!pendente ? ` · tratado por ${esc(x.tratadoPor)} em ${esc(x.tratadoEm)}` : ''}</div>` : ''}
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        ${pendente ? `<button class="sec" id="btnIssueSalvar" ${ro}>💾 Salvar</button><button class="pri" id="btnIssueTratar" ${ro}>✓ Marcar como tratado</button>` : ''}
+        ${!pendente && DD.podeEditar && TEM_SERVIDOR ? '<button class="dan" id="btnIssueReabrir">Reabrir issue</button>' : ''}
+        ${dqs.length ? `<button class="sec" id="btnIssueDq" style="margin-left:auto">Ver data quality check</button>` : ''}
+      </div>
+      ${TEM_SERVIDOR ? '' : '<div class="vnota">Modo demonstração: o tratamento só funciona publicado no Apps Script.</div>'}`;
+    const ler = () => ({ justificativa: $('is_just').value.trim(), acao: $('is_acao').value.trim() });
+    if ($('btnIssueSalvar')) $('btnIssueSalvar').onclick = () => gravarIssue(x, ler());
+    if ($('btnIssueTratar')) $('btnIssueTratar').onclick = () => {
+      const d = ler();
+      if (d.justificativa.length < 3 || d.acao.length < 3) return alert('Para marcar como tratado, preencha a justificativa e a ação.');
+      gravarIssue(x, Object.assign(d, { tratar: true }));
+    };
+    if ($('btnIssueReabrir')) $('btnIssueReabrir').onclick = () => {
+      if (!confirm('Reabrir o issue ' + x.id + '? Ele volta para os pendentes, mantendo a justificativa e a ação.')) return;
+      gravarIssue(x, { justificativa: x.justificativa, acao: x.acao, reabrir: true });
+    };
+    if ($('btnIssueDq')) $('btnIssueDq').onclick = () => {
+      const v = VAL.resultado && VAL.resultado.codReporte === x.codReporte ? VAL.resultado.verificacoes.find(w => w.ids.join(', ') === x.dqs) : null;
+      fecharModal('mdIssue'); abrirDetalheDq(v || null, dqs[0]);
+    };
+    abrirModal('mdIssue');
+  }
+  /** Atualização otimista: a tela muda na hora; se o servidor recusar, volta ao que era. */
+  function gravarIssue(x, dados) {
+    if (!TEM_SERVIDOR) return;
+    const antes = Object.assign({}, x);
+    const agora = new Date().toLocaleString('sv-SE').slice(0, 19);
+    Object.assign(x, { justificativa: dados.justificativa, acao: dados.acao, atualizadoPor: DD.usuarioEmail, atualizadoEm: agora });
+    if (dados.tratar) Object.assign(x, { status: 'Tratado', tratadoPor: DD.usuarioEmail, tratadoEm: agora });
+    if (dados.reabrir) Object.assign(x, { status: 'Pendente', tratadoPor: '', tratadoEm: '' });
+    salvarIssuesLocal(); fecharModal('mdIssue'); renderIssues();
+    OPERACOES_EM_BACKGROUND++;
+    google.script.run
+      .withSuccessHandler(res => {
+        OPERACOES_EM_BACKGROUND = Math.max(0, OPERACOES_EM_BACKGROUND - 1);
+        if (res && res.issue) Object.assign(x, res.issue);
+        if (res && res.versaoCache) { DD.versaoCache = String(res.versaoCache); salvarCacheLocal(); }
+        salvarIssuesLocal(); renderIssues();
+        toast(dados.tratar ? 'Issue marcado como tratado.' : dados.reabrir ? 'Issue reaberto.' : 'Issue salvo.');
+      })
+      .withFailureHandler(err => {
+        OPERACOES_EM_BACKGROUND = Math.max(0, OPERACOES_EM_BACKGROUND - 1);
+        Object.keys(x).forEach(k => { delete x[k]; }); Object.assign(x, antes);
+        salvarIssuesLocal(); renderIssues();
+        alert('Não foi possível salvar o issue: ' + err.message);
+      })
+      .apiDDTratarIssue(x.id, dados);
+  }
+
   /* ---------- popups ---------- */
   function abrirModal(id) { $(id).classList.remove('hidden'); }
   function fecharModal(id) {
@@ -1920,7 +2166,9 @@
     $('aba-regs').classList.toggle('hidden', aba !== 'regs');
     $('aba-campos').classList.toggle('hidden', aba !== 'campos');
     $('aba-validar').classList.toggle('hidden', aba !== 'validar');
+    $('aba-issues').classList.toggle('hidden', aba !== 'issues');
     if (aba === 'validar') { renderRegras(); verificarIA(); carregarValidacoes(); }
+    if (aba === 'issues') { renderIssues(); carregarIssues(); }
   }
   document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => trocarAba(b.getAttribute('data-aba'))));
   ['fRegEstado', 'fRegRegulador', 'fRegArea'].forEach(id => $(id).addEventListener('change', renderRegs));
@@ -1940,6 +2188,13 @@
   $('vRegraBusca').addEventListener('input', renderRegras);
   $('vRegraOrigem').addEventListener('change', renderRegras);
   $('tbRegras').addEventListener('click', ev => { const tr = ev.target.closest('tr[data-chk]'); if (tr) abrirRegra(tr.getAttribute('data-chk')); });
+  ['iRep', 'iSit'].forEach(id => $(id).addEventListener('change', renderIssues));
+  $('iBusca').addEventListener('input', renderIssues);
+  [$('iGrupos'), $('tbIssuesTratados')].forEach(el => el.addEventListener('click', ev => {
+    if (ev.target.closest('a')) return;
+    const tr = ev.target.closest('tr[data-issue]');
+    if (tr) abrirIssue(tr.getAttribute('data-issue'));
+  }));
 
   carregar();
 </script>

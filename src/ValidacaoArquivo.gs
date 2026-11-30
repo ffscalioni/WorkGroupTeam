@@ -30,7 +30,13 @@ const VAL_CONFIG = Object.freeze({
   STATUS: Object.freeze(['OK', 'FALHA', 'ALERTA', 'N/A', 'ERRO', 'NÃO EXECUTADA']),
   MAX_VERIFICACOES: 600,
   MAX_CATALOGO: 1500,
-  MAX_EXEMPLOS: 10
+  MAX_EXEMPLOS: 10,
+  // Issues de data quality: um por verificação com falha em cada validação registrada
+  ISSUES: 'DD_Issues',
+  ISSUES_HEADERS: ['id', 'idValidacao', 'dataAnalise', 'analisadoPor', 'codReporte', 'arquivo', 'dtBase', 'dqs', 'criterio', 'entidade',
+    'campo', 'atributo', 'dimensao', 'prioridade', 'statusDq', 'avaliados', 'falhas', 'exemplos', 'status',
+    'justificativa', 'acao', 'tratadoPor', 'tratadoEm', 'atualizadoPor', 'atualizadoEm', 'pdfUrl'],
+  STATUS_COM_ISSUE: Object.freeze(['FALHA', 'ALERTA', 'ERRO'])
 });
 
 /* ============================ REGRAS EXECUTÁVEIS ============================ */
@@ -178,28 +184,37 @@ function apiDDSalvarRegrasEmLote(lista) {
 
 /* ========================== HISTÓRICO DE VALIDAÇÕES ========================== */
 
-function valObterAba_(ss) {
-  let sheet = ss.getSheetByName(VAL_CONFIG.SHEET);
+function valObterAba_(ss, nome, cabecalho) {
+  nome = nome || VAL_CONFIG.SHEET;
+  cabecalho = cabecalho || VAL_CONFIG.HEADERS;
+  let sheet = ss.getSheetByName(nome);
   if (!sheet) {
-    sheet = ss.insertSheet(VAL_CONFIG.SHEET);
-    sheet.getRange(1, 1, 1, VAL_CONFIG.HEADERS.length).setValues([VAL_CONFIG.HEADERS])
+    sheet = ss.insertSheet(nome);
+    sheet.getRange(1, 1, 1, cabecalho.length).setValues([cabecalho])
       .setFontWeight('bold').setBackground('#0f172a').setFontColor('#ffffff');
     sheet.setFrozenRows(1);
   }
   return sheet;
 }
 
-/** Recarrega o histórico na RAM. Chamado por ddAquecerCache_ (agendamento) e pelo onEdit do Dicionário. */
+/**
+ * Recarrega na RAM o histórico de validações e os issues de data quality.
+ * Chamado por ddAquecerCache_ (agendamento) e pelo onEdit do Dicionário.
+ */
 function valAquecerCache_(ss) {
-  if (!ss.getSheetByName(VAL_CONFIG.SHEET)) return 0;
-  return CacheManager.salvarEntidadePaginada(VAL_CONFIG.SHEET, ddLerAba_(ss, VAL_CONFIG.SHEET), DD_CONFIG.VERSION_KEY);
+  let versao = 0;
+  [VAL_CONFIG.SHEET, VAL_CONFIG.ISSUES].forEach(nome => {
+    if (ss.getSheetByName(nome)) versao = CacheManager.salvarEntidadePaginada(nome, ddLerAba_(ss, nome), DD_CONFIG.VERSION_KEY);
+  });
+  return versao;
 }
 
-function valLerComCache_() {
-  let dados = CacheManager.lerEntidadePaginada(VAL_CONFIG.SHEET);
+function valLerComCache_(nome) {
+  nome = nome || VAL_CONFIG.SHEET;
+  let dados = CacheManager.lerEntidadePaginada(nome);
   if (!dados) {
-    dados = ddLerAba_(ddObterPlanilha_(), VAL_CONFIG.SHEET);
-    CacheManager.salvarEntidadePaginada(VAL_CONFIG.SHEET, dados, DD_CONFIG.VERSION_KEY);
+    dados = ddLerAba_(ddObterPlanilha_(), nome);
+    CacheManager.salvarEntidadePaginada(nome, dados, DD_CONFIG.VERSION_KEY);
   }
   return dados;
 }
@@ -384,21 +399,111 @@ function apiDDRegistrarValidacao(resumo) {
     status: meta.status, pdfUrl: arquivoPdf.getUrl(), pdfId: arquivoPdf.getId()
   };
 
+  // Um issue de data quality por verificação com falha (FALHA, ALERTA ou ERRO), pendente de tratamento
+  const issues = valMontarIssues_(v, meta, registro);
+
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
     const ss = ddObterPlanilha_();
     const sheet = valObterAba_(ss);
+    const sheetIssues = issues.length ? valObterAba_(ss, VAL_CONFIG.ISSUES, VAL_CONFIG.ISSUES_HEADERS) : null;
     // PASSO 1: Cache de Memória do Servidor (RAM)
     const lista = valLerComCache_();
     lista.push(registro);
-    const versao = CacheManager.salvarEntidadePaginada(VAL_CONFIG.SHEET, lista, DD_CONFIG.VERSION_KEY);
+    let versao = CacheManager.salvarEntidadePaginada(VAL_CONFIG.SHEET, lista, DD_CONFIG.VERSION_KEY);
+    if (issues.length) {
+      const listaIssues = valLerComCache_(VAL_CONFIG.ISSUES).concat(issues);
+      versao = CacheManager.salvarEntidadePaginada(VAL_CONFIG.ISSUES, listaIssues, DD_CONFIG.VERSION_KEY);
+    }
     // PASSO 2: Planilha Google (Persistência Física)
     const cab = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(String);
     sheet.getRange(sheet.getLastRow() + 1, 1, 1, cab.length).setNumberFormat('@')
       .setValues([cab.map(c => registro[c] === undefined ? '' : String(registro[c]))]);
+    if (issues.length) {
+      const cabI = sheetIssues.getRange(1, 1, 1, sheetIssues.getLastColumn()).getValues()[0].map(String);
+      sheetIssues.getRange(sheetIssues.getLastRow() + 1, 1, issues.length, cabI.length).setNumberFormat('@')
+        .setValues(issues.map(it => cabI.map(c => it[c] === undefined ? '' : String(it[c]))));
+    }
     SpreadsheetApp.flush();
-    return { ok: true, registro, versaoCache: versao };
+    return { ok: true, registro, issues, versaoCache: versao };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* ============================ ISSUES DE DATA QUALITY ============================ */
+
+/** Monta os issues (pendentes) das verificações com falha de uma validação registrada. */
+function valMontarIssues_(v, meta, registro) {
+  const base = meta.id.replace(/^VAL-/, '');
+  return v.verificacoes.filter(x => VAL_CONFIG.STATUS_COM_ISSUE.indexOf(x.status) > -1).map((x, i) => ({
+    id: 'ISS-' + base + '-' + String(i + 1).padStart(3, '0'),
+    idValidacao: meta.id, dataAnalise: meta.dataHora, analisadoPor: meta.usuario,
+    codReporte: v.codReporte, arquivo: v.arquivo, dtBase: v.dtBase,
+    dqs: x.ids.join(', '), criterio: x.nome, entidade: x.entidade, campo: x.campo, atributo: x.atributo,
+    dimensao: x.tipo, prioridade: x.prioridade, statusDq: x.status,
+    avaliados: String(x.avaliados), falhas: String(x.falhas),
+    exemplos: JSON.stringify(x.exemplos), // já mascarados em valNormalizarResumo_
+    status: 'Pendente', justificativa: '', acao: '', tratadoPor: '', tratadoEm: '', atualizadoPor: '', atualizadoEm: '',
+    pdfUrl: registro.pdfUrl
+  }));
+}
+
+/** Issues de data quality (mais recentes primeiro). Qualquer membro cadastrado. */
+function apiDDListarIssues() {
+  AuthService.exigirMembro(AuthService.obterContexto());
+  const lista = valLerComCache_(VAL_CONFIG.ISSUES).slice()
+    .sort((a, b) => String(b.dataAnalise).localeCompare(String(a.dataAnalise)) || String(a.id).localeCompare(String(b.id)));
+  return { issues: lista, versaoCache: CacheManager.obterVersaoAtual(DD_CONFIG.VERSION_KEY) };
+}
+
+/**
+ * Grava a justificativa e a ação de um issue e, se pedido, marca como tratado (ou reabre).
+ * Tratar: qualquer membro, com justificativa e ação preenchidas. Reabrir: Gestor ou Admin.
+ * Ordem: 1º RAM, 2º planilha (só a linha do issue).
+ * @param {string} idIssue
+ * @param {{justificativa: string, acao: string, tratar: boolean, reabrir: boolean}} dados
+ */
+function apiDDTratarIssue(idIssue, dados) {
+  const ctx = AuthService.exigirMembro(AuthService.obterContexto());
+  const id = String(idIssue || '');
+  if (!/^ISS-[A-Za-z0-9-]{1,40}$/.test(id)) throw new Error('Identificador do issue inválido.');
+  dados = dados || {};
+  if (dados.reabrir === true) AuthService.exigirPerfil(ctx, ['ADMIN', 'GESTOR']);
+  const justificativa = texto_(dados.justificativa, 2000), acao = texto_(dados.acao, 2000);
+  if (dados.tratar === true && (justificativa.length < 3 || acao.length < 3)) {
+    throw new Error('Para marcar como tratado, preencha a justificativa e a ação.');
+  }
+  const agora = Utilities.formatDate(new Date(), APP_CONFIG.TIMEZONE, 'yyyy-MM-dd HH:mm:ss');
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const ss = ddObterPlanilha_();
+    const sheet = ss.getSheetByName(VAL_CONFIG.ISSUES);
+    if (!sheet) throw new Error('Nenhum issue registrado.');
+    // PASSO 1: Cache de Memória do Servidor (RAM)
+    const lista = valLerComCache_(VAL_CONFIG.ISSUES);
+    const issue = lista.find(x => String(x.id) === id);
+    if (!issue) throw new Error('Issue não encontrado: ' + id);
+    if (issue.status === 'Tratado' && dados.reabrir !== true) throw new Error('Este issue já foi tratado. Um Gestor ou Admin pode reabri-lo.');
+    issue.justificativa = justificativa;
+    issue.acao = acao;
+    issue.atualizadoPor = ctx.email;
+    issue.atualizadoEm = agora;
+    if (dados.tratar === true) { issue.status = 'Tratado'; issue.tratadoPor = ctx.email; issue.tratadoEm = agora; }
+    if (dados.reabrir === true) { issue.status = 'Pendente'; issue.tratadoPor = ''; issue.tratadoEm = ''; }
+    const versao = CacheManager.salvarEntidadePaginada(VAL_CONFIG.ISSUES, lista, DD_CONFIG.VERSION_KEY);
+    // PASSO 2: Planilha Google (Persistência Física)
+    const valores = sheet.getDataRange().getValues();
+    const cab = valores[0].map(String);
+    const linha = valores.findIndex((l, i) => i > 0 && String(l[0]) === id);
+    if (linha === -1) throw new Error('Issue não encontrado na planilha: ' + id);
+    sheet.getRange(linha + 1, 1, 1, cab.length).setNumberFormat('@')
+      .setValues([cab.map((c, i) => issue[c] === undefined ? String(valores[linha][i]) : String(issue[c]))]);
+    SpreadsheetApp.flush();
+    return { ok: true, issue, versaoCache: versao };
   } finally {
     lock.releaseLock();
   }
