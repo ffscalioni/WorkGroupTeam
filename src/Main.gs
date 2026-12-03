@@ -7,16 +7,16 @@
  */
 
 function doGet(e) {
-  // Página inicial escolhe o módulo; ?modulo=workgroup ou ?modulo=dicionario abre direto
+  // Acesso aos dois módulos: página de escolha. A um só: entra direto nele.
+  // A nenhum (ou ao módulo pedido em ?modulo=): formulário de solicitação de acesso.
   const modulo = e && e.parameter ? String(e.parameter.modulo || '') : '';
-  if (modulo === 'dicionario') {
-    SheetRepo.inicializarBancoSeNecessario(); // a identificação do usuário usa DB_Membros
+  const destino = acRotear_(modulo);
+  if (destino === 'solicitar') return acPaginaSolicitacao_(modulo);
+  if (destino === 'portal') return ddPaginaPortal_();
+  if (destino === 'dicionario') {
     return HtmlService.createHtmlOutputFromFile('Dicionario')
       .setTitle('Dicionário de Dados Regulatórios')
       .addMetaTag('viewport', 'width=device-width, initial-scale=1');
-  }
-  if (modulo !== 'workgroup') {
-    return ddPaginaPortal_();
   }
 
   SheetRepo.inicializarBancoSeNecessario();

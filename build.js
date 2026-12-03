@@ -26,6 +26,8 @@ const ORDEM_ARQUIVOS_GS = [
   'Triggers.gs',
   'Dicionario.gs',
   'ValidacaoArquivo.gs',
+  'AcessoDicionario.gs',
+  'EnviosRegulatorios.gs',
   'Main.gs'
 ];
 
@@ -62,6 +64,13 @@ function gerarPacoteParaNavegador() {
     conteudoBackend += `\n// ==================== CARGA INICIAL DO DICIONÁRIO (gerada de Dicionario.html) ====================\nconst DD_SEED_DADOS_ = ${seedJson};\n`;
     console.log('✅ Carga inicial do Dicionário incluída no backend');
   }
+
+  // Regras compartilhadas (pastas no Drive, papéis de acesso, prazos e dias úteis): o mesmo código roda na tela e no servidor
+  const iniComum = htmlDic.indexOf('/*DD_COMUM_INICIO*/'), fimComum = htmlDic.indexOf('/*DD_COMUM_FIM*/');
+  if (iniComum === -1 || fimComum === -1) throw new Error('Bloco DD_COMUM não encontrado em Dicionario.html');
+  conteudoBackend += `\n// ==================== REGRAS COMPARTILHADAS DO DICIONÁRIO (geradas de Dicionario.html) ====================\n` +
+    htmlDic.substring(iniComum + '/*DD_COMUM_INICIO*/'.length, fimComum).replace(/^  /gm, '') + '\n';
+  console.log('✅ Regras compartilhadas do Dicionário incluídas no backend');
 
   const caminhoBackendFinal = path.join(PASTA_DESTINO, '1_Codigo_Backend.gs');
   fs.writeFileSync(caminhoBackendFinal, conteudoBackend, 'utf8');

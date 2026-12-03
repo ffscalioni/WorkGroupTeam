@@ -116,6 +116,45 @@
   .ianalise .ihd{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:6px;font-size:12px;color:var(--muted)}
   .ianalise .ihd b{color:var(--text)}
   .itexto{white-space:pre-wrap;word-break:break-word}
+  /* Aba "Envios": status com cor + ícone + texto (nunca só a cor) */
+  .ekpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:14px}
+  .ekpi{border:1px solid var(--border);border-radius:10px;padding:10px 12px;background:#fff;cursor:pointer;text-align:left;font:inherit;color:inherit}
+  .ekpi b{display:block;font-size:22px} .ekpi span{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
+  .ekpi.on{outline:2px solid var(--primary);outline-offset:-1px}
+  .st{display:inline-flex;gap:5px;align-items:center;padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:600;white-space:nowrap}
+  .st-NAO_INICIADO{background:#f1f5f9;color:#475569} .st-NO_PRAZO{background:#fef3c7;color:#92400e} .st-ENVIADO{background:#dcfce7;color:#166534}
+  .st-ATRASADO{background:#fee2e2;color:#991b1b} .st-EVENTO{background:#e0e7ef;color:#334155} .st-SEM_REGRA{background:#f1f5f9;color:#64748b;border:1px dashed #cbd5e1}
+  .st-tarde{background:#fef3c7;color:#92400e;margin-left:4px}
+  tr.lin-ATRASADO td:first-child{box-shadow:inset 3px 0 #dc2626} tr.lin-NO_PRAZO td:first-child{box-shadow:inset 3px 0 #d97706}
+  tr.lin-ENVIADO td:first-child{box-shadow:inset 3px 0 #16a34a} tr.lin-NAO_INICIADO td{color:#64748b}
+  .egrupo{margin-bottom:14px} .egrupo > .etop{font-weight:700;font-size:13px;margin:0 0 6px;display:flex;gap:8px;align-items:center;cursor:pointer;user-select:none}
+  .echk{display:flex;gap:6px;align-items:center;font-size:12.5px;white-space:nowrap;padding-bottom:8px} .echk input{width:auto}
+  .eacao{visibility:hidden} tr:hover .eacao{visibility:visible}
+  .ciclo{border:1px solid var(--border);border-radius:10px;padding:10px 12px;background:#fff;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0}
+  .upl{border:1px dashed #cbd5e1;border-radius:10px;padding:10px;background:#fff;margin-bottom:8px}
+  .upl.arrastando{border-color:var(--primary);background:#eff6ff}
+  .uitem{display:flex;gap:8px;align-items:center;font-size:12.5px;margin-top:6px;flex-wrap:wrap}
+  .uitem .nome{flex:1;min-width:160px;word-break:break-all} .uitem .barra{flex:1;min-width:120px;margin:0}
+  .passo{display:inline-flex;width:20px;height:20px;border-radius:50%;background:var(--primary);color:#fff;font-size:11px;font-weight:700;align-items:center;justify-content:center;margin-right:6px}
+  /* Configurações */
+  .cfg-top{display:flex;gap:12px;align-items:center;margin-bottom:12px} .cfg-top b{font-size:16px}
+  .subabas{display:flex;gap:6px;border-bottom:1px solid var(--border);margin-bottom:12px}
+  .subabas button{background:none;border:none;border-bottom:2px solid transparent;padding:8px 12px;font-weight:600;color:var(--muted);cursor:pointer;font-size:13px}
+  .subabas button.on{color:var(--primary);border-bottom-color:var(--primary)}
+  .ubulk{display:flex;gap:8px;align-items:center;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:6px 10px;margin-bottom:8px;font-size:12.5px}
+  #btnConfig{position:relative}
+  .drawer-fundo{position:fixed;inset:0;background:rgba(15,23,42,.35);z-index:10}
+  .drawer{position:fixed;top:0;right:0;bottom:0;width:min(520px,100%);background:#f8fafc;z-index:11;box-shadow:-10px 0 30px rgba(0,0,0,.2);display:flex;flex-direction:column}
+  .drawer .dtop{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid var(--border);background:#fff}
+  .drawer .dcorpo{flex:1;overflow:auto;padding:12px 16px}
+  .drawer .drodape{border-top:1px solid var(--border);padding:10px 16px;background:#fff;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .arvore{background:#fff;border:1px solid var(--border);border-radius:10px;padding:6px 4px;max-height:52vh;overflow:auto}
+  .no-arv{display:flex;align-items:center;gap:6px;padding:3px 6px;border-radius:6px;font-size:12.5px}
+  .no-arv:hover{background:#f1f5f9} .no-arv input[type=checkbox]{width:auto} .no-arv select{width:auto;padding:2px 6px;font-size:11.5px;margin-left:auto}
+  .no-arv .tog{cursor:pointer;width:14px;color:var(--muted);user-select:none} .no-arv .herd{font-size:10.5px;color:var(--muted)}
+  .radios{display:flex;gap:14px;flex-wrap:wrap;font-size:13px} .radios label{display:flex;gap:5px;align-items:center} .radios input{width:auto}
+  .solc{background:#fff;border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:8px}
+  .solc .top{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center}
 </style>
 </head>
 <body>
@@ -124,17 +163,20 @@
     <div class="tit">📚 Dicionário de Dados Regulatórios</div>
     <div class="sub" id="lblUsuario">Carregando...</div>
   </div>
-  <div style="display:flex;gap:8px;flex-wrap:wrap">
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
     <a id="lnkPlanilha" class="hidden" target="_blank" href="#">📊 Abrir base</a>
-    <a id="lnkPortal" target="_top" href="#">⇄ Trocar módulo</a>
+    <a id="lnkPortal" class="hidden" target="_top" href="#">⇄ Trocar módulo</a>
+    <a id="lnkPedirWorkgroup" class="hidden" target="_top" href="#">Solicitar acesso ao Workgroup</a>
+    <button id="btnConfig" class="hidden" type="button" title="Usuários, acessos, solicitações e configurações gerais">⚙️ Configurações <span class="bdg b-dan hidden" id="nSolPend"></span></button>
   </div>
 </header>
 
-<div class="tabs">
-  <button class="tab on" data-aba="regs">🗂️ Inventário de Regulatórios</button>
-  <button class="tab" data-aba="campos">🧬 Campos, Lineage & Data Quality</button>
-  <button class="tab" data-aba="validar">🧪 Validar arquivo</button>
-  <button class="tab" data-aba="issues">🚩 Issues de data quality <span class="bdg b-dan hidden" id="nIssuesPend"></span></button>
+<div class="tabs" id="barraAbas">
+  <button class="tab on" data-aba="regs" title="Inventário de Regulatórios">🗂️ Inventário</button>
+  <button class="tab" data-aba="envios" title="Monitor de envios e registro do arquivo enviado">📬 Envios <span class="bdg b-dan hidden" id="nEnviosAtras"></span></button>
+  <button class="tab" data-aba="campos" title="Campos, Lineage & Data Quality">🧬 Campos, Lineage & DQ</button>
+  <button class="tab" data-aba="validar" title="Validar arquivo">🧪 Validar arquivo</button>
+  <button class="tab" data-aba="issues" title="Issues de data quality">🚩 Issues de DQ <span class="bdg b-dan hidden" id="nIssuesPend"></span></button>
 </div>
 
 <main>
@@ -154,7 +196,22 @@
     </table></div>
   </div>
 
-  <!-- ABA 2: CAMPOS POR REPORTE -->
+  <!-- ABA 2: ENVIOS (monitor de prazos e registro do arquivo enviado pelo Report Owner) -->
+  <div class="box hidden" id="aba-envios">
+    <div class="ekpis" id="kpisEnvios"></div>
+    <div class="filtros">
+      <div class="f" style="flex:1;min-width:200px"><label>Busca</label><input id="eBusca" placeholder="Código ou nome do report..."></div>
+      <div class="f"><label>Área</label><select id="eArea"></select></div>
+      <div class="f"><label>Situação</label><select id="eStatus"><option value="">Todas</option></select></div>
+      <div class="f"><label>Periodicidade</label><select id="ePeriodo"></select></div>
+      <label class="echk"><input type="checkbox" id="eMeus"> Só os meus (Report Owner)</label>
+      <button class="pri" id="btnNovoEnvio">📤 Registrar envio</button>
+    </div>
+    <div class="vnota">Prazos em dias úteis com os feriados nacionais. O monitor de cada report começa a contar no primeiro envio registrado. Clique numa linha para ver o histórico.</div>
+    <div id="eGrupos"></div>
+  </div>
+
+  <!-- ABA 3: CAMPOS POR REPORTE -->
   <div class="box hidden" id="aba-campos">
     <div class="kpis" id="kpisCampos"></div>
     <div class="filtros">
@@ -221,11 +278,47 @@
       <tbody id="tbIssuesTratados"></tbody>
     </table></div>
   </div>
+
+  <!-- CONFIGURAÇÕES (somente Admin): usuários e acessos, solicitações e configurações gerais -->
+  <div class="box hidden" id="aba-config">
+    <div class="cfg-top"><button class="sec" id="btnVoltarConfig">← Voltar ao Dicionário</button><b>⚙️ Configurações</b></div>
+    <div class="subabas">
+      <button class="on" data-sub="usuarios">Usuários</button>
+      <button data-sub="solicitacoes">Solicitações <span class="bdg b-dan hidden" id="nSolPend2"></span></button>
+      <button data-sub="geral">Geral</button>
+    </div>
+    <div id="cfg-usuarios">
+      <div class="filtros">
+        <div class="f" style="flex:1;min-width:220px"><label>Busca</label><input id="uBusca" placeholder="Nome ou e-mail..."></div>
+        <div class="f"><label>Perfil</label><select id="uPerfil"><option value="">Todos</option><option value="ADMIN">Administrador</option><option value="GESTOR">Gestor</option><option value="USUARIO">Usuário</option></select></div>
+        <div class="f"><label>Área</label><select id="uArea"></select></div>
+        <button class="sec" id="btnCopiarAcessos">Copiar acessos de…</button>
+        <button class="pri" id="btnAddUsuarios">+ Adicionar usuários</button>
+      </div>
+      <div class="ubulk hidden" id="uBulk"><span id="uNSel"></span>
+        <button class="sec" id="btnBulkConceder">Conceder acesso…</button><button class="sec" id="btnBulkPerfil">Alterar perfil…</button>
+        <button class="dan" id="btnBulkRemover">Remover</button></div>
+      <div class="tblwrap" style="max-height:calc(100vh - 330px)"><table>
+        <thead><tr><th style="width:28px"><input type="checkbox" id="uTodos"></th><th>Nome / e-mail</th><th>Perfil</th><th>Acessos</th><th>Report Owner de</th><th>Situação</th></tr></thead>
+        <tbody id="tbUsuarios"></tbody>
+      </table></div>
+    </div>
+    <div id="cfg-solicitacoes" class="hidden">
+      <div class="filtros"><div class="f"><label>Situação</label><select id="sSit"><option value="Pendente">Pendentes</option><option value="">Todas</option><option>Aprovada</option><option>Recusada</option></select></div></div>
+      <div id="listaSolicitacoes"></div>
+    </div>
+    <div id="cfg-geral" class="hidden"></div>
+  </div>
 </main>
+<!-- Painel lateral de edição de usuário (Configurações) -->
+<div class="drawer-fundo hidden" id="drawerFundo"></div>
+<aside class="drawer hidden" id="drawer"></aside>
 <!-- Popups de edição e inclusão -->
 <div class="modal hidden" id="mdReg"><div class="modal-box"><div class="modal-top"><button type="button" data-fechar="mdReg" title="Fechar (Esc)">✕</button></div><div class="det" id="detReg"></div></div></div>
 <div class="modal hidden" id="mdCampo"><div class="modal-box"><div class="modal-top"><button type="button" data-fechar="mdCampo" title="Fechar (Esc)">✕</button></div><div class="det" id="detCampo"></div></div></div>
 <div class="modal hidden" id="mdRegra"><div class="modal-box"><div class="modal-top"><button type="button" data-fechar="mdRegra" title="Fechar (Esc)">✕</button></div><div class="det" id="detRegra"></div></div></div>
+<div class="modal hidden" id="mdEnvio"><div class="modal-box"><div class="modal-top"><button type="button" data-fechar="mdEnvio" title="Fechar (Esc)">✕</button></div><div class="det" id="detEnvio"></div></div></div>
+<div class="modal hidden" id="mdRegEnvio"><div class="modal-box" style="width:min(760px,100%)"><div class="modal-top"><button type="button" data-fechar="mdRegEnvio" title="Fechar (Esc)">✕</button></div><div class="det" id="detRegEnvio"></div></div></div>
 <div class="modal hidden" id="mdDq"><div class="modal-box"><div class="modal-top"><button type="button" data-fechar="mdDq" title="Fechar (Esc)">✕</button></div><div class="det" id="detDq"></div></div></div>
 <div class="modal hidden" id="mdIssue"><div class="modal-box"><div class="modal-top"><button type="button" data-fechar="mdIssue" title="Fechar (Esc)">✕</button></div><div class="det" id="detIssue"></div></div></div>
 <div id="toast"></div>
@@ -296,12 +389,22 @@
   function aplicarEstado(res) {
     Object.assign(DD, res);
     DD.versaoCache = String(DD.versaoCache || '0');
-    $('lblUsuario').innerText = `${DD.usuarioEmail} · Perfil ${DD.perfil}` + (DD.podeEditar ? '' : ' (somente leitura; pode incluir data quality checks)');
+    DD.envios = DD.envios || [];
+    const rotPerfil = { ADMIN: 'Administrador', GESTOR: 'Gestor', USUARIO: 'Usuário' }[DD.perfil] || DD.perfil;
+    $('lblUsuario').innerText = `${DD.usuarioNome ? DD.usuarioNome + ' · ' : ''}${DD.usuarioEmail} · ${rotPerfil}` +
+      (DD.podeEditar ? '' : ' (consulta; pode incluir data quality checks nos seus reports)');
     if (DD.urlApp) $('lnkPortal').href = DD.urlApp;
     if (DD.planilhaUrl) { $('lnkPlanilha').href = DD.planilhaUrl; $('lnkPlanilha').classList.remove('hidden'); }
+    atualizarCabecalho();
     iniciarTela();
     if (abaAtual === 'validar') carregarValidacoes(); // alguém pode ter registrado uma validação
     if (TEM_SERVIDOR) carregarIssues(); // e tratado ou aberto issues (o contador da aba fica sempre atualizado)
+    if (abaAtual === 'config') renderConfig();
+    // Link do e-mail de solicitação (?config=solicitacoes) abre direto as Configurações
+    if (TEM_SERVIDOR && DD.podeConfigurar && !aplicarEstado._url && google.script.url) {
+      aplicarEstado._url = true;
+      google.script.url.getLocation(loc => { const c = loc && loc.parameter && loc.parameter.config; if (c) abrirConfig(['usuarios', 'solicitacoes', 'geral'].indexOf(c) > -1 ? c : 'usuarios'); });
+    }
   }
   /** @param {*} [arg2] segundo argumento, só para endpoints que recebem dois (ex.: apiDDSalvarRegraCheck) */
   function chamar(nomeFn, arg, aoTerminar, arg2) {
@@ -371,8 +474,202 @@
     opcoes($('fCampoAda'), unicos(DD.campos.map(c => c.statusAda)), 'Todos');
     $('btnNovoReg').disabled = !DD.podeEditar;
     $('btnNovoCampo').disabled = !DD.podeEditar;
-    renderRegs(); renderCampos(); iniciarValidar();
+    renderRegs(); renderEnvios(); renderCampos(); iniciarValidar();
   }
+
+  /*DD_COMUM_INICIO*/
+  /* Regras compartilhadas entre a tela e o servidor: o build.js copia este bloco para o backend.
+     Só JavaScript puro (sem DOM e sem serviços do Apps Script). Datas sempre em texto AAAA-MM-DD. */
+  // Área do inventário -> pasta no Drive compartilhado (primeira regra que casar)
+  const DDC_AREAS_DRIVE = [
+    [/alm/i, 'Finance/ALM'], [/cont[aá]b/i, 'Finance/Contabil'], [/^tax|tribut/i, 'Finance/Tax'],
+    [/risco/i, 'Riscos'], [/opera[çc]/i, 'Operações'], [/^gtb/i, 'GTB'], [/^ric\b/i, 'RIC']
+  ];
+  const DDC_PERIODOS = { DIARIA: 'Diária', SEMANAL: 'Semanal', QUINZENAL: 'Quinzenal', MENSAL: 'Mensal', TRIMESTRAL: 'Trimestral', SEMESTRAL: 'Semestral', ANUAL: 'Anual', EVENTO: 'Por evento' };
+  const DDC_PAPEL_PESO = { '': 0, CONSULTA: 1, ENVIO: 2 };
+
+  function ddcLimparPasta(p) {
+    return String(p || '').split('/').map(s => s.trim()).filter(Boolean).join('/');
+  }
+  /** Pasta do regulatório no Drive (ex.: Riscos/CADOC/3040). O campo pastaDrive do inventário, se preenchido, vale. */
+  function ddcPastaReg(reg) {
+    if (!reg) return '';
+    if (String(reg.pastaDrive || '').trim()) return ddcLimparPasta(reg.pastaDrive);
+    const area = String(reg.area || reg.areaReportOwner || '').trim();
+    const regra = DDC_AREAS_DRIVE.find(x => x[0].test(area));
+    const base = regra ? regra[1] : (area || 'Sem área');
+    const cod = String(reg.cod || '').split('/').join('-');
+    return ddcLimparPasta(base + '/' + (/^\d{4}$/.test(cod) ? 'CADOC/' + cod : cod));
+  }
+  /** Papel do usuário num regulatório pelas concessões: '' (sem acesso), 'CONSULTA' ou 'ENVIO'. Área vale para tudo abaixo dela. */
+  function ddcPapel(acessos, reg) {
+    const pasta = ddcPastaReg(reg).toLowerCase(), cod = String(reg.cod);
+    let papel = '';
+    (acessos || []).forEach(a => {
+      const esc = ddcLimparPasta(a.escopo).toLowerCase();
+      const casa = a.escopoTipo === 'REPORT' ? String(a.escopo) === cod : (!!esc && (pasta === esc || pasta.indexOf(esc + '/') === 0));
+      if (casa && DDC_PAPEL_PESO[a.papel] > DDC_PAPEL_PESO[papel]) papel = a.papel;
+    });
+    return papel;
+  }
+  function ddcPeriodo(reg) {
+    const p = String((reg && reg.periodicidade) || '').trim().toLowerCase();
+    if (/^di[aá]ri/.test(p)) return 'DIARIA';
+    if (/^semanal/.test(p)) return 'SEMANAL';
+    if (/^quinzenal/.test(p)) return 'QUINZENAL';
+    if (/^mensal/.test(p)) return 'MENSAL';
+    if (/^trimestral/.test(p)) return 'TRIMESTRAL';
+    if (/^semestral/.test(p)) return 'SEMESTRAL';
+    if (/^anual/.test(p)) return 'ANUAL';
+    if (/evento|eventual/.test(p)) return 'EVENTO';
+    return '';
+  }
+  /**
+   * Regra do prazo: { tipo: 'DU' (N-ésimo dia útil) | 'DIA' (dia N do mês) | 'DC' (N dias corridos), n, meses, origem }.
+   * meses = quantos meses depois do mês da data-base o prazo cai (1 = mês seguinte); 0 = contar a partir do fim do período.
+   * Usa os campos prazoTipo/prazoN/prazoMeses do inventário; sem eles, interpreta o texto do campo prazo.
+   */
+  function ddcRegraPrazo(reg) {
+    if (!reg) return null;
+    const tipoCad = String(reg.prazoTipo || '').toUpperCase();
+    if (['DU', 'DIA', 'DC'].indexOf(tipoCad) > -1 && Number(reg.prazoN) > 0) {
+      return { tipo: tipoCad, n: Number(reg.prazoN), meses: reg.prazoMeses === '' || reg.prazoMeses === undefined ? 1 : Number(reg.prazoMeses) || 0, origem: 'cadastro' };
+    }
+    const t = String(reg.prazo || '').toLowerCase();
+    const periodo = ddcPeriodo(reg);
+    const mensal = ['MENSAL', 'TRIMESTRAL', 'SEMESTRAL', 'ANUAL'].indexOf(periodo) > -1;
+    const meses = /2[ºo°]?\s*m[eê]s/.test(t) ? 2 : (mensal && /m[eê]s|subsequente|seguinte/.test(t) ? 1 : 0);
+    let m;
+    if ((m = /(\d+)\s*[ºo°]?\s*dias?\s+[úu](?:teis|til)/.exec(t))) return { tipo: 'DU', n: Number(m[1]), meses, origem: 'texto' };
+    if ((m = /\bdia\s+(\d{1,2})\b/.exec(t))) return { tipo: 'DIA', n: Number(m[1]), meses: meses || 1, origem: 'texto' };
+    if ((m = /(\d+)\s*dias(?!\s+[úu](?:teis|til))/.exec(t))) return { tipo: 'DC', n: Number(m[1]), meses: 0, origem: 'texto' };
+    return null;
+  }
+  function ddcDescreverRegra(r) {
+    if (!r) return 'sem regra de prazo';
+    const quando = r.meses === 1 ? ' do mês seguinte à data-base' : r.meses > 1 ? ` do ${r.meses}º mês após a data-base` : ' após o fim do período';
+    if (r.tipo === 'DU') return `até o ${r.n}º dia útil${quando}`;
+    if (r.tipo === 'DIA') return `até o dia ${r.n}${quando}`;
+    return `até ${r.n} dias corridos após o fim do período`;
+  }
+
+  /* ----- calendário (feriados nacionais, incluindo Carnaval, Sexta-feira Santa e Corpus Christi) ----- */
+  const DDC_FERIADOS_CACHE = {};
+  function ddcIso(d) { return d.toISOString().slice(0, 10); }
+  function ddcData(iso) { const p = String(iso).split('-').map(Number); return new Date(Date.UTC(p[0], p[1] - 1, p[2] || 1)); }
+  function ddcSomarDias(iso, n) { const d = ddcData(iso); d.setUTCDate(d.getUTCDate() + n); return ddcIso(d); }
+  function ddcUltimoDiaMes(ano, mes) { return ddcIso(new Date(Date.UTC(ano, mes, 0))); } // mes 1..12
+  function ddcFeriados(ano) {
+    if (DDC_FERIADOS_CACHE[ano]) return DDC_FERIADOS_CACHE[ano];
+    const a = ano % 19, b = Math.floor(ano / 100), c = ano % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+    const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+    const mes = Math.floor((h + l - 7 * m + 114) / 31), dia = ((h + l - 7 * m + 114) % 31) + 1;
+    const pascoa = ddcIso(new Date(Date.UTC(ano, mes - 1, dia)));
+    const lista = ['01-01', '04-21', '05-01', '09-07', '10-12', '11-02', '11-15', '11-20', '12-25'].map(x => ano + '-' + x)
+      .concat([-48, -47, -2, 60].map(n => ddcSomarDias(pascoa, n)));
+    const mapa = {};
+    lista.forEach(x => { mapa[x] = true; });
+    DDC_FERIADOS_CACHE[ano] = mapa;
+    return mapa;
+  }
+  function ddcDiaUtil(iso) {
+    const s = ddcData(iso).getUTCDay();
+    return s !== 0 && s !== 6 && !ddcFeriados(Number(iso.slice(0, 4)))[iso];
+  }
+  /** N-ésimo dia útil contando a partir de 'inicio' (inclusive). */
+  function ddcNesimoDiaUtil(inicio, n) {
+    let d = inicio, cont = 0;
+    for (let i = 0; i < 400; i++) { if (ddcDiaUtil(d) && ++cont === n) return d; d = ddcSomarDias(d, 1); }
+    return d;
+  }
+  /** Dias úteis em (a, b]: quantos dias úteis depois de a até b, inclusive b. */
+  function ddcDiasUteisEntre(a, b) {
+    if (b <= a) return 0;
+    let n = 0;
+    for (let d = ddcSomarDias(a, 1); d <= b; d = ddcSomarDias(d, 1)) if (ddcDiaUtil(d)) n++;
+    return n;
+  }
+
+  /* ----- ciclos e prazos ----- */
+  /** Último dia do período da data-base ('AAAA-MM' nos períodos mensais em diante; 'AAAA-MM-DD' nos diários, semanais e quinzenais). */
+  function ddcFimPeriodo(dataBase) {
+    const s = String(dataBase || '');
+    if (/^\d{4}-\d{2}$/.test(s)) return ddcUltimoDiaMes(Number(s.slice(0, 4)), Number(s.slice(5, 7)));
+    return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : '';
+  }
+  /** Data-limite de envio de uma data-base. */
+  function ddcPrazoDataBase(reg, dataBase) {
+    const r = ddcRegraPrazo(reg), fim = ddcFimPeriodo(dataBase);
+    if (!r || !fim) return '';
+    if (r.tipo === 'DC') return ddcSomarDias(fim, r.n);
+    if (r.meses > 0) {
+      const ano = Number(fim.slice(0, 4)), mes = Number(fim.slice(5, 7)) - 1 + r.meses;
+      const inicio = ddcIso(new Date(Date.UTC(ano, mes, 1)));
+      if (r.tipo === 'DU') return ddcNesimoDiaUtil(inicio, r.n);
+      const ultimo = ddcUltimoDiaMes(Number(inicio.slice(0, 4)), Number(inicio.slice(5, 7)));
+      return inicio.slice(0, 8) + String(Math.min(r.n, Number(ultimo.slice(8)))).padStart(2, '0');
+    }
+    if (r.tipo === 'DU') return ddcNesimoDiaUtil(ddcSomarDias(fim, 1), r.n);
+    return ddcSomarDias(fim, r.n);
+  }
+  /** Data-base cobrada hoje: o período mais recente que já terminou. */
+  function ddcDataBaseAtual(periodo, hoje) {
+    const ano = Number(hoje.slice(0, 4)), mes = Number(hoje.slice(5, 7)), dia = Number(hoje.slice(8, 10));
+    const mesAnt = (a, m) => (m === 1 ? [a - 1, 12] : [a, m - 1]);
+    const aaaamm = (a, m) => a + '-' + String(m).padStart(2, '0');
+    if (periodo === 'MENSAL') { const x = mesAnt(ano, mes); return aaaamm(x[0], x[1]); }
+    if (periodo === 'TRIMESTRAL' || periodo === 'SEMESTRAL' || periodo === 'ANUAL') {
+      const passo = periodo === 'TRIMESTRAL' ? 3 : periodo === 'SEMESTRAL' ? 6 : 12;
+      let x = mesAnt(ano, mes);
+      while (x[1] % passo !== 0) x = mesAnt(x[0], x[1]);
+      return aaaamm(x[0], x[1]);
+    }
+    if (periodo === 'QUINZENAL') {
+      if (dia > 15) return hoje.slice(0, 8) + '15';
+      const x = mesAnt(ano, mes);
+      return ddcUltimoDiaMes(x[0], x[1]);
+    }
+    if (periodo === 'DIARIA') { let d = ddcSomarDias(hoje, -1); while (!ddcDiaUtil(d)) d = ddcSomarDias(d, -1); return d; }
+    if (periodo === 'SEMANAL') { let d = ddcSomarDias(hoje, -1); while (ddcData(d).getUTCDay() !== 5) d = ddcSomarDias(d, -1); return d; }
+    return '';
+  }
+  /** Data-base anterior (para listar opções no registro de envio). */
+  function ddcDataBaseAnterior(periodo, dataBase) {
+    const fim = ddcFimPeriodo(dataBase);
+    if (!fim) return '';
+    return ddcDataBaseAtual(periodo, fim.length === 10 && /^\d{4}-\d{2}$/.test(dataBase) ? fim.slice(0, 8) + '01' : fim);
+  }
+  /**
+   * Situação do regulatório no monitor de envios.
+   * status: NAO_INICIADO (nunca registrou envio) | EVENTO (por evento) | SEM_REGRA (sem periodicidade ou prazo) |
+   *         NO_PRAZO (janela aberta, sem envio) | ATRASADO (passou do prazo, sem envio) | ENVIADO (data-base cobrada já enviada).
+   */
+  function ddcSituacao(reg, envios, hoje) {
+    const doReg = (envios || []).filter(e => String(e.codReporte) === String(reg.cod))
+      .sort((a, b) => String(b.enviadoEm).localeCompare(String(a.enviadoEm)));
+    const periodo = ddcPeriodo(reg), regra = ddcRegraPrazo(reg);
+    const out = { periodo, regra, ultimo: doReg[0] || null, envios: doReg, dataBase: '', prazo: '', diasUteis: 0, envio: null, pendentesAnteriores: 0 };
+    if (periodo && periodo !== 'EVENTO') {
+      out.dataBase = ddcDataBaseAtual(periodo, hoje);
+      out.prazo = ddcPrazoDataBase(reg, out.dataBase);
+    }
+    if (!doReg.length) { out.status = 'NAO_INICIADO'; return out; }
+    if (periodo === 'EVENTO') { out.status = 'EVENTO'; return out; }
+    if (!periodo || !regra || !out.prazo) { out.status = 'SEM_REGRA'; return out; }
+    out.envio = doReg.find(e => e.dataBase === out.dataBase) || null;
+    if (out.envio) out.status = 'ENVIADO';
+    else if (hoje <= out.prazo) { out.status = 'NO_PRAZO'; out.diasUteis = ddcDiasUteisEntre(hoje, out.prazo) + (ddcDiaUtil(hoje) ? 1 : 0); }
+    else { out.status = 'ATRASADO'; out.diasUteis = ddcDiasUteisEntre(out.prazo, hoje); }
+    // Ciclos anteriores (depois do primeiro envio) sem envio e com prazo vencido
+    const primeiro = doReg[doReg.length - 1].dataBase;
+    let db = ddcDataBaseAnterior(periodo, out.dataBase);
+    for (let i = 0; i < 12 && db && db >= primeiro; i++) {
+      if (!doReg.some(e => e.dataBase === db)) out.pendentesAnteriores++;
+      db = ddcDataBaseAnterior(periodo, db);
+    }
+    return out;
+  }
+  /*DD_COMUM_FIM*/
 
   /* ---------- ABA 1: regulatórios ---------- */
   function renderRegs() {
@@ -427,12 +724,34 @@
       <div class="sec-t">Dados do regulatório e responsáveis</div>
       <div class="g2">${CAMPOS_REG.filter(c => c[0] !== 'cod').map(c =>
         `<div class="f"><label>${esc(c[1])}</label><input id="r_${c[0]}" value="${esc(r[c[0]] || '')}" ${ro}></div>`).join('')}</div>
+      <div class="sec-t">Monitor de envios</div>
+      <div class="g2">
+        <div class="f"><label>Pasta no Drive (vazio = automática pela área)</label><input id="r_pastaDrive" value="${esc(r.pastaDrive || '')}" placeholder="${esc(ddcPastaReg(Object.assign({}, r, { pastaDrive: '' })))}" ${ro}></div>
+        <div class="f"><label>Regra do prazo</label><select id="r_prazoTipo" ${ro}>${[['', 'Automática (pelo texto do prazo)'], ['DU', 'N-ésimo dia útil'], ['DIA', 'Dia N do mês'], ['DC', 'N dias corridos após o período']]
+          .map(o => `<option value="${o[0]}" ${String(r.prazoTipo || '') === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></div>
+        <div class="f"><label>N (dias)</label><input id="r_prazoN" type="number" min="1" max="400" value="${esc(r.prazoN || '')}" ${ro}></div>
+        <div class="f"><label>Mês do prazo (1 = mês seguinte à data-base; 0 = após o fim do período)</label><input id="r_prazoMeses" type="number" min="0" max="12" value="${esc(r.prazoMeses === undefined ? '' : r.prazoMeses)}" ${ro}></div>
+      </div>
+      <div class="vnota" id="r_prevPrazo"></div>
       <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
         <button class="pri" id="btnSalvarReg" ${ro}>💾 Salvar regulatório</button>
         ${novo ? '' : '<button class="sec" id="btnVerCampos">🧬 Ver campos deste reporte</button>'}
         ${!novo && r.link && /^https?:\/{2}/.test(r.link) ? `<a class="sec" style="text-decoration:none;padding:7px 12px;border:1px solid #cbd5e1;border-radius:8px;color:inherit" target="_blank" rel="noopener" href="${esc(r.link)}">🔗 Layout oficial</a>` : ''}
         ${!novo && DD.podeEditar ? '<button class="dan" id="btnExcluirReg" style="margin-left:auto">🗑️ Excluir regulatório</button>' : ''}
       </div>`;
+    // Prévia do monitor: como o prazo foi entendido e qual data-base está sendo cobrada hoje
+    const prev = () => {
+      const t = Object.assign({}, r, { periodicidade: $('r_periodicidade').value, prazo: $('r_prazo').value, area: $('r_area').value, pastaDrive: $('r_pastaDrive').value,
+        prazoTipo: $('r_prazoTipo').value, prazoN: $('r_prazoN').value, prazoMeses: $('r_prazoMeses').value });
+      const per = ddcPeriodo(t), regra = ddcRegraPrazo(t), hoje = hojeLocal();
+      const db = per && per !== 'EVENTO' ? ddcDataBaseAtual(per, hoje) : '';
+      $('r_pastaDrive').placeholder = ddcPastaReg(Object.assign({}, t, { pastaDrive: '' }));
+      $('r_prevPrazo').innerHTML = `Pasta: <code>${esc(ddcPastaReg(t))}</code> · periodicidade: <b>${esc(DDC_PERIODOS[per] || 'não reconhecida')}</b> · prazo: <b>${esc(ddcDescreverRegra(regra))}</b>` +
+        (db && regra ? ` · hoje cobra a data-base <b>${esc(fmtDB(db))}</b>, que vence em <b>${esc(fmtData(ddcPrazoDataBase(t, db)))}</b>` : '') +
+        (per === 'EVENTO' ? ' · por evento: sem contagem de prazo' : '');
+    };
+    ['r_periodicidade', 'r_prazo', 'r_area', 'r_pastaDrive', 'r_prazoTipo', 'r_prazoN', 'r_prazoMeses'].forEach(id => { $(id).oninput = prev; $(id).onchange = prev; });
+    prev();
     $('btnSalvarReg').onclick = () => salvarReg(novo ? null : r);
     if ($('btnExcluirReg')) $('btnExcluirReg').onclick = () => excluirReg(r);
     if (!novo) $('btnVerCampos').onclick = () => { fecharModal('mdReg'); $('fCampoRep').value = r.cod; trocarAba('campos'); renderCampos(); };
@@ -444,6 +763,8 @@
     CAMPOS_REG.forEach(c => { reg[c[0]] = $('r_' + c[0]).value.trim(); });
     reg.estado = $('r_estado').value;
     reg.condicao = $('r_condicao').value.trim();
+    ['pastaDrive', 'prazoTipo', 'prazoN', 'prazoMeses'].forEach(k => { reg[k] = $('r_' + k).value.trim(); });
+    if (reg.prazoTipo && !(Number(reg.prazoN) > 0)) return alert('Informe o N da regra do prazo.');
     if (!reg.cod || !reg.nome) return alert('Informe o código e o nome do reporte.');
     if (!existente && DD.regs.some(x => x.cod === reg.cod)) return alert('Já existe um regulatório com este código.');
     if (existente) Object.assign(existente, reg); else DD.regs.push(reg);
@@ -1944,6 +2265,632 @@
         : 'Modo demonstração: o histórico fica na planilha do Apps Script.'}</td></tr>`;
   }
 
+  /* ---------- ABA 2: envios (monitor de prazos e registro do arquivo enviado) ----------
+     Situação de cada report: ddcSituacao (bloco DD_COMUM, o mesmo usado pelo servidor). */
+  const ENV = { kpi: '', recolhidos: {}, verTodos: false };
+  const ST_ORDEM = { ATRASADO: 0, NO_PRAZO: 1, NAO_INICIADO: 2, SEM_REGRA: 3, EVENTO: 4, ENVIADO: 5 };
+  const ST_ROTULO = { ATRASADO: 'Atrasado', NO_PRAZO: 'No prazo', ENVIADO: 'Enviado', NAO_INICIADO: 'Não iniciado', EVENTO: 'Por evento', SEM_REGRA: 'Prazo não configurado' };
+  function hojeLocal() { return new Date().toLocaleDateString('sv-SE'); }
+  function fmtData(iso) { const s = String(iso || ''); return /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4) : (s || '-'); }
+  function fmtDataHora(s) { s = String(s || ''); return s.length >= 16 ? fmtData(s) + ' ' + s.slice(11, 16) : fmtData(s); }
+  function fmtDB(db) { const s = String(db || ''); return /^\d{4}-\d{2}$/.test(s) ? s.slice(5) + '/' + s.slice(0, 4) : fmtData(s); }
+  function papelDe(reg) { return DD.papeis ? (DD.papeis[reg.cod] || '') : 'ENVIO'; }
+  function areaDoReg(reg) { const p = ddcPastaReg(reg).split('/'); p.pop(); return p.join(' › ') || 'Sem área'; }
+  function plural(n, um, varios) { return n + ' ' + (n === 1 ? um : varios); }
+  function situacoes() {
+    const hoje = hojeLocal();
+    return DD.regs.map(reg => ({ reg, s: ddcSituacao(reg, DD.envios || [], hoje), papel: papelDe(reg), area: areaDoReg(reg) }));
+  }
+  function arquivosDoEnvio(e) { try { return JSON.parse(e.arquivos || '[]') || []; } catch (x) { return []; } }
+  function pillSituacao(s) {
+    const hoje = hojeLocal();
+    let txt;
+    switch (s.status) {
+      case 'NAO_INICIADO': txt = '○ Não iniciado'; break;
+      case 'NO_PRAZO': txt = s.prazo === hoje ? '◷ <b>Vence hoje</b>' : '◷ Faltam ' + plural(s.diasUteis, 'dia útil', 'dias úteis'); break;
+      case 'ATRASADO': txt = '! Atrasado há ' + plural(s.diasUteis, 'dia útil', 'dias úteis'); break;
+      case 'ENVIADO': txt = '✓ Enviado em ' + fmtData(s.envio.enviadoEm); break;
+      case 'EVENTO': txt = '⟳ Por evento' + (s.ultimo ? ' · último ' + fmtData(s.ultimo.enviadoEm) : ''); break;
+      default: txt = '– Prazo não configurado';
+    }
+    const tarde = s.status === 'ENVIADO' && s.envio.noPrazo === 'Não' ? `<span class="st st-tarde" title="Enviado depois do prazo">⚑ ${plural(Number(s.envio.diasAtraso) || 0, 'd.u.', 'd.u.')} de atraso</span>` : '';
+    return `<span class="st st-${s.status}">${txt}</span>${tarde}`;
+  }
+  function renderEnvios() {
+    if (!$('eGrupos')) return;
+    const todas = situacoes();
+    const atrasados = todas.filter(x => x.s.status === 'ATRASADO').length;
+    $('nEnviosAtras').innerText = atrasados;
+    $('nEnviosAtras').classList.toggle('hidden', !atrasados);
+    const selA = $('eArea'), selP = $('ePeriodo'), selS = $('eStatus');
+    const aAt = selA.value, pAt = selP.value, sAt = selS.value;
+    selA.innerHTML = '<option value="">Todas</option>' + unicos(todas.map(x => x.area)).map(a => `<option>${esc(a)}</option>`).join('');
+    selA.value = aAt;
+    selP.innerHTML = '<option value="">Todas</option>' + Object.keys(DDC_PERIODOS).filter(p => todas.some(x => x.s.periodo === p))
+      .map(p => `<option value="${p}">${DDC_PERIODOS[p]}</option>`).join('') + (todas.some(x => !x.s.periodo) ? '<option value="-">Sem periodicidade</option>' : '');
+    selP.value = pAt;
+    selS.innerHTML = '<option value="">Todas</option>' + Object.keys(ST_ORDEM).map(s => `<option value="${s}">${ST_ROTULO[s]}</option>`).join('');
+    selS.value = ENV.kpi || sAt;
+    const q = $('eBusca').value.toLowerCase(), meus = $('eMeus').checked;
+    const base = todas.filter(x => (!selA.value || x.area === selA.value) && (!selP.value || (selP.value === '-' ? !x.s.periodo : x.s.periodo === selP.value)) &&
+      (!meus || x.papel === 'ENVIO') && (!q || (x.reg.cod + ' ' + x.reg.nome).toLowerCase().includes(q)));
+    const cont = st => base.filter(x => x.s.status === st).length;
+    const kpi = (st, ico, rot) => `<button class="ekpi ${ENV.kpi === st ? 'on' : ''}" data-kpi="${st}"><b><span class="st st-${st}" style="font-size:18px;padding:2px 10px">${ico} ${cont(st)}</span></b><span>${rot}</span></button>`;
+    $('kpisEnvios').innerHTML = kpi('NO_PRAZO', '◷', 'No prazo (janela aberta)') + kpi('ATRASADO', '!', 'Atrasados') + kpi('ENVIADO', '✓', 'Enviados') +
+      kpi('NAO_INICIADO', '○', 'Não iniciados') + kpi('EVENTO', '⟳', 'Por evento');
+    const lista = base.filter(x => !selS.value || x.s.status === selS.value)
+      .sort((a, b) => ST_ORDEM[a.s.status] - ST_ORDEM[b.s.status] || (a.s.status === 'NO_PRAZO' ? a.s.diasUteis - b.s.diasUteis : 0) || String(a.reg.cod).localeCompare(String(b.reg.cod), 'pt-BR', { numeric: true }));
+    const grupos = {};
+    lista.forEach(x => { (grupos[x.area] = grupos[x.area] || []).push(x); });
+    const podeAlgum = todas.some(x => x.papel === 'ENVIO');
+    $('btnNovoEnvio').classList.toggle('hidden', !podeAlgum);
+    $('eGrupos').innerHTML = Object.keys(grupos).sort().map(area => {
+      const itens = grupos[area], fechado = !!ENV.recolhidos[area];
+      const nA = itens.filter(x => x.s.status === 'ATRASADO').length;
+      return `<div class="egrupo"><div class="etop" data-area="${esc(area)}">${fechado ? '▸' : '▾'} ${esc(area)} <span class="cmut">(${itens.length})</span>${nA ? ` <span class="st st-ATRASADO">! ${nA}</span>` : ''}</div>
+        ${fechado ? '' : `<div class="tblwrap" style="max-height:none"><table><thead><tr><th>Report</th><th>Periodicidade</th><th>Data-base</th><th>Prazo</th><th>Situação</th><th>Último envio</th><th></th></tr></thead><tbody>
+        ${itens.map(x => `<tr class="lin-${x.s.status}" data-envrep="${esc(x.reg.cod)}">
+          <td><b>${esc(x.reg.cod)}</b><div class="cmut">${esc(x.reg.nome)}</div></td>
+          <td>${esc(DDC_PERIODOS[x.s.periodo] || x.reg.periodicidade || '-')}</td>
+          <td>${x.s.dataBase ? esc(fmtDB(x.s.dataBase)) : '—'}</td>
+          <td>${x.s.prazo ? esc(fmtData(x.s.prazo)) : '—'}<div class="cmut">${esc(x.s.regra ? ddcDescreverRegra(x.s.regra).replace(' à data-base', '') : (x.reg.prazo || ''))}</div></td>
+          <td>${pillSituacao(x.s)}${x.s.pendentesAnteriores ? `<div class="cmut" style="color:var(--danger)">+ ${plural(x.s.pendentesAnteriores, 'data-base anterior', 'datas-base anteriores')} sem envio</div>` : ''}</td>
+          <td>${x.s.ultimo ? esc(fmtDB(x.s.ultimo.dataBase)) + '<div class="cmut">' + esc(fmtDataHora(x.s.ultimo.enviadoEm)) + '</div>' : '<span class="cmut">—</span>'}</td>
+          <td>${x.papel === 'ENVIO' && TEM_SERVIDOR ? `<button class="sec eacao" data-regenvio="${esc(x.reg.cod)}">📤 Registrar envio</button>` : ''}</td></tr>`).join('')}
+        </tbody></table></div>`}</div>`;
+    }).join('') || `<div class="vazio">${DD.regs.length ? 'Nenhum report para este filtro.' : 'Você ainda não tem regulatórios liberados. Fale com o administrador.'}</div>`;
+  }
+  function abrirEnvioReport(cod) {
+    const reg = DD.regs.find(r => r.cod === cod);
+    if (!reg) return;
+    const s = ddcSituacao(reg, DD.envios || [], hojeLocal()), papel = papelDe(reg);
+    const hist = ENV.verTodos ? s.envios : s.envios.slice(0, 6);
+    const regra = s.regra ? ddcDescreverRegra(s.regra) + (s.regra.origem === 'texto' ? ` (interpretado de “${reg.prazo}”)` : '') : (reg.prazo ? `“${reg.prazo}” (não interpretado: configure no inventário)` : 'sem prazo cadastrado');
+    $('detEnvio').innerHTML = `
+      <h3>${esc(reg.cod)} — ${esc(reg.nome)}</h3>
+      <div class="mut">${esc(areaDoReg(reg))} · pasta <code>${esc(ddcPastaReg(reg))}</code></div>
+      <div class="g2">
+        <div><b>Periodicidade</b><br>${esc(DDC_PERIODOS[s.periodo] || reg.periodicidade || '-')}</div>
+        <div><b>Prazo</b><br>${esc(regra)}</div>
+        <div><b>Report Owner</b><br>${esc(reg.reportOwner || '-')}</div>
+        <div><b>Responsável pelo envio</b><br>${esc(reg.responsavelEnvio || '-')}</div>
+      </div>
+      <div class="ciclo"><div>${s.dataBase ? `Data-base <b>${esc(fmtDB(s.dataBase))}</b>${s.prazo ? ' · vence <b>' + esc(fmtData(s.prazo)) + '</b>' : ''} · ` : ''}${pillSituacao(s)}
+          ${s.pendentesAnteriores ? `<div class="cmut" style="color:var(--danger)">${plural(s.pendentesAnteriores, 'data-base anterior', 'datas-base anteriores')} sem envio registrado</div>` : ''}</div>
+        ${papel === 'ENVIO' && TEM_SERVIDOR ? '<button class="pri" id="btnEnvioDoPopup">📤 Registrar envio</button>' : ''}</div>
+      <div class="sec-t">Histórico de envios</div>
+      ${hist.length ? `<div class="tblwrap" style="max-height:340px"><table><thead><tr><th>Data-base</th><th>Enviado em</th><th>Situação</th><th>Por</th><th>Arquivos</th></tr></thead><tbody>
+        ${hist.map(e => { const arqs = arquivosDoEnvio(e), principal = arqs.filter(a => a.tipo === 'arquivo'), evid = arqs.filter(a => a.tipo === 'evidencia');
+          const link = a => /^https:\/{2}/.test(a.url || '') ? `<a target="_blank" rel="noopener" href="${esc(a.url)}" title="${esc(a.nome)}">` : '<a>';
+          return `<tr><td><b>${esc(fmtDB(e.dataBase))}</b>${e.retificacao === 'Sim' ? ' <span class="bdg b-info">Retificação</span>' : ''}</td><td>${esc(fmtDataHora(e.enviadoEm))}</td>
+            <td>${e.noPrazo === 'Não' ? `<span class="st st-tarde">⚑ ${esc(e.diasAtraso)} d.u. de atraso</span>` : '<span class="st st-ENVIADO">✓ No prazo</span>'}<div class="cmut">prazo ${esc(fmtData(e.prazoLimite))}</div></td>
+            <td>${esc(e.registradoPor)}</td>
+            <td>${principal.map(a => link(a) + '📄 ' + esc(a.nome) + '</a>').join('<br>')}${evid.length ? '<br>📎 ' + evid.map((a, i) => link(a) + 'evidência ' + (i + 1) + '</a>').join(' · ') : ''}
+              ${/^https:\/{2}/.test(e.pastaUrl || '') ? `<br><a target="_blank" rel="noopener" href="${esc(e.pastaUrl)}">pasta no Drive ↗</a>` : ''}${e.observacao ? `<div class="cmut">${esc(e.observacao)}</div>` : ''}</td></tr>`; }).join('')}
+      </tbody></table></div>${s.envios.length > 6 ? `<button class="sec" id="btnVerTodosEnv" style="margin-top:8px">${ENV.verTodos ? 'Ver só os últimos 6' : 'Ver todos os ' + s.envios.length + ' envios'}</button>` : ''}`
+      : '<div class="vazio">Nenhum envio registrado. O monitor deste report começa a contar no primeiro envio.</div>'}`;
+    if ($('btnEnvioDoPopup')) $('btnEnvioDoPopup').onclick = () => { fecharModal('mdEnvio'); abrirRegistroEnvio(cod); };
+    if ($('btnVerTodosEnv')) $('btnVerTodosEnv').onclick = () => { ENV.verTodos = !ENV.verTodos; abrirEnvioReport(cod); };
+    abrirModal('mdEnvio');
+  }
+
+  /* ----- registro de envio: arquivo enviado + evidências (upload em partes ou cópia do Drive) ----- */
+  const RE = { cod: '', dataBase: '', itens: [], seq: 0, finalizado: null };
+  function rodar(fn) {
+    const args = Array.prototype.slice.call(arguments, 1);
+    return new Promise((ok, falha) => { const r = google.script.run.withSuccessHandler(ok).withFailureHandler(falha); r[fn].apply(r, args); });
+  }
+  function lerBase64(blob) {
+    return new Promise((ok, falha) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1] || ''); fr.onerror = () => falha(fr.error); fr.readAsDataURL(blob); });
+  }
+  function uploadsEmAndamento() { return RE.itens.some(i => i.status === 'enviando'); }
+  window.addEventListener('beforeunload', ev => { if (uploadsEmAndamento()) { ev.preventDefault(); ev.returnValue = 'Há uploads em andamento.'; } });
+  function opcoesDataBase(reg) {
+    const s = ddcSituacao(reg, DD.envios || [], hojeLocal());
+    const out = [];
+    let db = s.dataBase;
+    for (let i = 0; i < 8 && db; i++) { out.push(db); db = ddcDataBaseAnterior(s.periodo, db); }
+    return { lista: out, esperada: s.dataBase, periodo: s.periodo };
+  }
+  function abrirRegistroEnvio(cod) {
+    if (!TEM_SERVIDOR) return alert('Modo demonstração: o registro de envio só funciona publicado no Apps Script.');
+    if (uploadsEmAndamento()) { abrirModal('mdRegEnvio'); return; }
+    const meus = DD.regs.filter(r => papelDe(r) === 'ENVIO').sort((a, b) => String(a.cod).localeCompare(String(b.cod), 'pt-BR', { numeric: true }));
+    if (!meus.length) return alert('Você não é Report Owner de nenhum report. Fale com o administrador se isso estiver errado.');
+    RE.cod = cod && meus.some(r => r.cod === cod) ? cod : (meus[0] || {}).cod;
+    RE.itens = []; RE.finalizado = null; RE.dataBase = '';
+    desenharRegistroEnvio(meus);
+    abrirModal('mdRegEnvio');
+  }
+  function desenharRegistroEnvio(meus) {
+    meus = meus || DD.regs.filter(r => papelDe(r) === 'ENVIO');
+    const reg = DD.regs.find(r => r.cod === RE.cod);
+    if (RE.finalizado) {
+      const e = RE.finalizado;
+      $('detRegEnvio').innerHTML = `<h3>✓ Envio registrado</h3>
+        <div class="ciclo"><div><b>${esc(e.codReporte)}</b> · data-base ${esc(fmtDB(e.dataBase))} · enviado em ${esc(fmtDataHora(e.enviadoEm))}</div>
+        ${e.noPrazo === 'Sim' ? '<span class="st st-ENVIADO">✓ No prazo</span>' : `<span class="st st-tarde">⚑ ${esc(e.diasAtraso)} d.u. de atraso</span>`}</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">${/^https:\/{2}/.test(e.pastaUrl || '') ? `<a class="sec" style="text-decoration:none;padding:7px 12px;border:1px solid #cbd5e1;border-radius:8px;color:inherit" target="_blank" rel="noopener" href="${esc(e.pastaUrl)}">Abrir pasta no Drive ↗</a>` : ''}
+        <button class="pri" data-fechar="mdRegEnvio">Fechar</button></div>`;
+      return;
+    }
+    const op = opcoesDataBase(reg);
+    if (!RE.dataBase) RE.dataBase = op.esperada || '';
+    const travado = RE.itens.length > 0;
+    const jaEnviado = (DD.envios || []).some(e => e.codReporte === RE.cod && e.dataBase === RE.dataBase);
+    const itensDe = tipo => RE.itens.filter(i => i.tipo === tipo);
+    const linhaItem = i => `<div class="uitem"><span class="nome">${i.tipo === 'arquivo' ? '📄' : '📎'} ${esc(i.nome)} <span class="cmut">(${i.tamanho ? fmtMB(i.tamanho) : 'do Drive'})</span></span>
+      ${i.status === 'enviando' ? `<div class="barra"><div style="width:${Math.round(i.progresso * 100)}%"></div></div><span class="cmut">${Math.round(i.progresso * 100)}%</span><button class="sec" data-cancelar="${i.k}">Cancelar</button>` : ''}
+      ${i.status === 'ok' ? `<span class="st st-ENVIADO">✓ Salvo</span><button class="sec" data-remover="${i.k}">Remover</button>` : ''}
+      ${i.status === 'erro' ? `<span class="st st-ATRASADO" title="${esc(i.erro)}">! Erro</span><button class="sec" data-repetir="${i.k}">Tentar novamente</button><button class="sec" data-remover="${i.k}">Remover</button><div class="cmut" style="width:100%;color:var(--danger)">${esc(i.erro)}</div>` : ''}</div>`;
+    const bloco = (tipo, titulo, multi) => `<div class="upl" data-upl="${tipo}"><b>${titulo}</b>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;align-items:center">
+          <label class="sec" style="cursor:pointer;margin:0">📁 Selecionar do computador<input type="file" data-arquivo="${tipo}" ${multi ? 'multiple' : ''} style="display:none"></label>
+          <span class="cmut">ou arraste aqui · ou</span>
+          <input data-link="${tipo}" placeholder="cole o link de um arquivo do Drive" style="flex:1;min-width:200px"><button class="sec" data-copiar="${tipo}">Copiar do Drive</button></div>
+        ${itensDe(tipo).map(linhaItem).join('')}</div>`;
+    const pronto = itensDe('arquivo').some(i => i.status === 'ok') && itensDe('evidencia').some(i => i.status === 'ok') && !uploadsEmAndamento() && !RE.itens.some(i => i.status === 'erro');
+    const agora = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    $('detRegEnvio').innerHTML = `
+      <h3>📤 Registrar envio</h3>
+      <div class="mut">Formalize o arquivo enviado ao regulador e as evidências do envio. Os arquivos vão para a pasta do report no Drive compartilhado.</div>
+      <div class="sec-t"><span class="passo">1</span>Report e data-base</div>
+      <div class="g2">
+        <div class="f"><label>Report *</label><select id="re_cod" ${travado ? 'disabled' : ''}>${meus.map(r => `<option value="${esc(r.cod)}" ${r.cod === RE.cod ? 'selected' : ''}>${esc(r.cod)} — ${esc(r.nome)}</option>`).join('')}</select></div>
+        <div class="f"><label>Data-base *</label>${op.lista.length ? `<select id="re_db" ${travado ? 'disabled' : ''}>${op.lista.map(d => `<option value="${d}" ${d === RE.dataBase ? 'selected' : ''}>${esc(fmtDB(d))}${d === op.esperada ? ' (esperada)' : ''}</option>`).join('')}</select>`
+          : `<input id="re_db" ${travado ? 'disabled' : ''} placeholder="AAAA-MM ou AAAA-MM-DD" value="${esc(RE.dataBase)}">`}</div>
+      </div>
+      ${travado ? '<div class="vnota">Para trocar o report ou a data-base, remova os arquivos já enviados.</div>' : ''}
+      ${op.esperada && RE.dataBase && RE.dataBase !== op.esperada ? `<div class="dq-note">Você está registrando uma data-base diferente da esperada (${esc(fmtDB(op.esperada))}).</div>` : ''}
+      ${jaEnviado ? `<div class="dq-note">Já existe envio para ${esc(fmtDB(RE.dataBase))}. <label style="display:inline-flex;gap:6px;align-items:center;margin-left:6px"><input type="checkbox" id="re_retif" style="width:auto"> Registrar como <b>retificação</b></label></div>` : ''}
+      <div class="sec-t"><span class="passo">2</span>Arquivos</div>
+      ${bloco('arquivo', 'Arquivo enviado ao regulador *', false)}
+      ${bloco('evidencia', 'Evidências do envio * (protocolo, recibo, print…)', true)}
+      <div class="vnota">Será salvo em: <code>${esc(ddcPastaReg(reg))}/${esc(RE.dataBase || 'data-base')}/</code> (evidências na subpasta “Evidências”).</div>
+      <div class="sec-t"><span class="passo">3</span>Confirmação</div>
+      <div class="g2">
+        <div class="f"><label>Enviado ao regulador em *</label><input type="datetime-local" id="re_quando" value="${esc(RE.quando || agora)}" max="${agora}"></div>
+        <div class="f"><label>Observação</label><input id="re_obs" maxlength="1000" value="${esc(RE.obs || '')}" placeholder="Opcional"></div>
+      </div>
+      <label style="display:flex;gap:8px;align-items:center;margin:8px 0;font-size:13px"><input type="checkbox" id="re_conf" style="width:auto"> Confirmo que este é o arquivo efetivamente enviado ao regulador.</label>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <button class="sec" data-fechar="mdRegEnvio">Cancelar</button>
+        <button class="pri" id="btnConfirmarEnvio" ${pronto ? '' : 'disabled'}>✓ Registrar envio</button>
+        <span class="cmut" id="re_msg">${uploadsEmAndamento() ? 'Aguarde o fim dos uploads.' : pronto ? '' : 'Anexe o arquivo enviado e pelo menos uma evidência.'}</span>
+      </div>`;
+    ligarRegistroEnvio();
+  }
+  function ligarRegistroEnvio() {
+    const box = $('detRegEnvio');
+    if ($('re_cod')) $('re_cod').onchange = ev => { RE.cod = ev.target.value; RE.dataBase = ''; desenharRegistroEnvio(); };
+    if ($('re_db')) $('re_db').onchange = ev => { RE.dataBase = ev.target.value.trim(); desenharRegistroEnvio(); };
+    if ($('re_quando')) $('re_quando').onchange = ev => { RE.quando = ev.target.value; };
+    if ($('re_obs')) $('re_obs').oninput = ev => { RE.obs = ev.target.value; };
+    box.querySelectorAll('input[data-arquivo]').forEach(inp => inp.onchange = () => { adicionarArquivos(inp.getAttribute('data-arquivo'), inp.files); inp.value = ''; });
+    box.querySelectorAll('[data-upl]').forEach(z => {
+      z.ondragover = ev => { ev.preventDefault(); z.classList.add('arrastando'); };
+      z.ondragleave = () => z.classList.remove('arrastando');
+      z.ondrop = ev => { ev.preventDefault(); z.classList.remove('arrastando'); adicionarArquivos(z.getAttribute('data-upl'), ev.dataTransfer.files); };
+    });
+    box.querySelectorAll('[data-copiar]').forEach(b => b.onclick = () => {
+      const tipo = b.getAttribute('data-copiar'), link = box.querySelector(`[data-link="${tipo}"]`).value.trim();
+      if (!link) return alert('Cole o link do arquivo no Drive.');
+      if (!validarDataBaseRE()) return;
+      const item = { k: ++RE.seq, tipo, nome: 'Arquivo do Drive', tamanho: 0, status: 'enviando', progresso: 0.5 };
+      if (tipo === 'arquivo') RE.itens = RE.itens.filter(i => i.tipo !== 'arquivo');
+      RE.itens.push(item); desenharRegistroEnvio();
+      rodar('apiDDCopiarArquivoDrive', { cod: RE.cod, dataBase: RE.dataBase, tipo, link })
+        .then(res => { Object.assign(item, { status: 'ok', progresso: 1, nome: res.arquivo.nome, arquivo: res.arquivo }); desenharRegistroEnvio(); })
+        .catch(err => { Object.assign(item, { status: 'erro', erro: err.message }); desenharRegistroEnvio(); });
+    });
+    box.querySelectorAll('[data-cancelar]').forEach(b => b.onclick = () => { const i = RE.itens.find(x => x.k === Number(b.getAttribute('data-cancelar'))); if (i) i.cancelar = true; });
+    box.querySelectorAll('[data-remover]').forEach(b => b.onclick = () => { RE.itens = RE.itens.filter(x => x.k !== Number(b.getAttribute('data-remover'))); desenharRegistroEnvio(); });
+    box.querySelectorAll('[data-repetir]').forEach(b => b.onclick = () => { const i = RE.itens.find(x => x.k === Number(b.getAttribute('data-repetir'))); if (i && i.file) subirArquivo(i); });
+    if ($('btnConfirmarEnvio')) $('btnConfirmarEnvio').onclick = confirmarEnvio;
+  }
+  function validarDataBaseRE() {
+    if (!/^\d{4}-(0[1-9]|1[0-2])(-\d{2})?$/.test(RE.dataBase || '')) { alert('Informe a data-base (AAAA-MM ou AAAA-MM-DD) antes de anexar os arquivos.'); return false; }
+    return true;
+  }
+  function adicionarArquivos(tipo, files) {
+    if (!files || !files.length || !validarDataBaseRE()) return;
+    let lista = Array.prototype.slice.call(files);
+    if (tipo === 'arquivo') { lista = lista.slice(0, 1); RE.itens = RE.itens.filter(i => i.tipo !== 'arquivo' || i.status === 'enviando'); }
+    lista.forEach(f => {
+      if (!f.size) return alert(f.name + ' está vazio.');
+      const item = { k: ++RE.seq, tipo, nome: f.name, tamanho: f.size, file: f, status: 'enviando', progresso: 0 };
+      RE.itens.push(item);
+      subirArquivo(item);
+    });
+    desenharRegistroEnvio();
+  }
+  async function subirArquivo(item) {
+    Object.assign(item, { status: 'enviando', progresso: 0, erro: '', cancelar: false });
+    desenharRegistroEnvio();
+    try {
+      const f = item.file;
+      const ini = await rodar('apiDDIniciarUpload', { cod: RE.cod, dataBase: RE.dataBase, tipo: item.tipo, nome: f.name, tamanho: f.size, mime: f.type });
+      let pos = 0;
+      while (pos < f.size) {
+        if (item.cancelar) throw new Error('Upload cancelado.');
+        const b64 = await lerBase64(f.slice(pos, Math.min(pos + ini.tamParte, f.size)));
+        let res, tent = 0;
+        for (;;) {
+          try { res = await rodar('apiDDEnviarParte', ini.idUpload, pos, b64); break; }
+          catch (e) { if (++tent >= 3) throw e; await new Promise(r => setTimeout(r, 1500 * tent)); }
+        }
+        pos = res.recebido;
+        item.progresso = pos / f.size;
+        if (res.concluido) { item.arquivo = res.arquivo; break; }
+        atualizarProgressoRE(item);
+      }
+      if (!item.arquivo) throw new Error('O Drive não confirmou o arquivo.');
+      item.status = 'ok'; item.progresso = 1;
+    } catch (err) {
+      item.status = 'erro';
+      item.erro = item.cancelar ? 'Upload cancelado.' : `Não foi possível enviar ${item.nome}. Verifique a conexão e tente novamente — os demais arquivos foram mantidos. (${err.message})`;
+    }
+    if (!$('mdRegEnvio').classList.contains('hidden')) desenharRegistroEnvio();
+  }
+  /** Só a barra do item (redesenhar o formulário a cada parte apagaria o que o usuário está digitando). */
+  function atualizarProgressoRE(item) {
+    const bt = document.querySelector(`[data-cancelar="${item.k}"]`);
+    if (!bt) return;
+    const linha = bt.parentNode, barra = linha.querySelector('.barra > div'), pct = linha.querySelector('.barra + .cmut');
+    if (barra) barra.style.width = Math.round(item.progresso * 100) + '%';
+    if (pct) pct.innerText = Math.round(item.progresso * 100) + '%';
+  }
+  function confirmarEnvio() {
+    if (!$('re_conf').checked) return alert('Marque a confirmação de que este é o arquivo efetivamente enviado ao regulador.');
+    const jaEnviado = (DD.envios || []).some(e => e.codReporte === RE.cod && e.dataBase === RE.dataBase);
+    const retif = jaEnviado && $('re_retif') && $('re_retif').checked;
+    if (jaEnviado && !retif) return alert('Já existe envio para esta data-base: marque "Registrar como retificação".');
+    const quando = $('re_quando').value;
+    if (!quando) return alert('Informe quando o arquivo foi enviado ao regulador.');
+    const btn = $('btnConfirmarEnvio');
+    btn.disabled = true; btn.innerText = 'Registrando…';
+    rodar('apiDDRegistrarEnvio', { cod: RE.cod, dataBase: RE.dataBase, enviadoEm: quando.replace('T', ' '), observacao: $('re_obs').value.trim(), retificacao: retif,
+      arquivos: RE.itens.filter(i => i.status === 'ok').map(i => ({ id: i.arquivo.id, tipo: i.tipo })) })
+      .then(res => {
+        DD.envios = (DD.envios || []).concat([res.envio]);
+        if (res.versaoCache) DD.versaoCache = String(res.versaoCache);
+        salvarCacheLocal();
+        RE.finalizado = res.envio; RE.itens = []; RE.quando = ''; RE.obs = '';
+        desenharRegistroEnvio(); renderEnvios();
+        toast('Envio registrado.');
+      })
+      .catch(err => { btn.disabled = false; btn.innerText = '✓ Registrar envio'; alert('Não foi possível registrar o envio: ' + err.message); });
+  }
+
+  /* ---------- CONFIGURAÇÕES (somente Admin): usuários e acessos, solicitações e geral ---------- */
+  const CFG = { dados: null, sub: 'usuarios', sel: {}, abertos: {} };
+  const PERFIL_ROTULO = { ADMIN: 'Administrador', GESTOR: 'Gestor', USUARIO: 'Usuário' };
+  function abrirConfig(sub) {
+    if (!DD.podeConfigurar) return;
+    abaAtual = 'config';
+    document.querySelectorAll('.tab').forEach(b => b.classList.remove('on'));
+    ['regs', 'envios', 'campos', 'validar', 'issues'].forEach(a => $('aba-' + a).classList.add('hidden'));
+    $('aba-config').classList.remove('hidden');
+    trocarSubConfig(sub || CFG.sub);
+    carregarConfig();
+  }
+  function trocarSubConfig(sub) {
+    CFG.sub = sub;
+    document.querySelectorAll('.subabas button').forEach(b => b.classList.toggle('on', b.getAttribute('data-sub') === sub));
+    ['usuarios', 'solicitacoes', 'geral'].forEach(s => $('cfg-' + s).classList.toggle('hidden', s !== sub));
+    renderConfig();
+  }
+  function carregarConfig() {
+    rodar('apiDDAdminObterAcessos').then(res => { CFG.dados = res; renderConfig(); })
+      .catch(err => { $('tbUsuarios').innerHTML = `<tr><td colspan="6" class="vazio">${esc(err.message)}</td></tr>`; });
+  }
+  function aplicarDadosConfig(res) {
+    CFG.dados = Object.assign(CFG.dados || {}, res);
+    if (res.versaoCache) { DD.versaoCache = String(res.versaoCache); salvarCacheLocal(); }
+    DD.solicitacoesPendentes = (CFG.dados.solicitacoes || []).filter(s => s.status === 'Pendente').length;
+    atualizarCabecalho(); renderConfig();
+  }
+  /** Árvore de áreas (espelho das pastas no Drive) com os reports nas folhas. */
+  function arvoreAreas() {
+    const raiz = { caminho: '', nome: '', filhos: {}, regs: [] };
+    DD.regs.forEach(r => {
+      const partes = ddcPastaReg(r).split('/'); partes.pop();
+      let no = raiz, cam = '';
+      partes.forEach(p => { cam = cam ? cam + '/' + p : p; no = no.filhos[p] = no.filhos[p] || { caminho: cam, nome: p, filhos: {}, regs: [] }; });
+      no.regs.push(r);
+    });
+    return raiz;
+  }
+  function acessosDe(email) { return ((CFG.dados && CFG.dados.acessos) || []).filter(a => String(a.email).toLowerCase() === String(email).toLowerCase()); }
+  function resumoAcessos(u) {
+    if (u.perfil === 'ADMIN' || u.perfil === 'GESTOR') return 'Todos os reports';
+    const ac = acessosDe(u.email);
+    if (!ac.length) return '<span class="cmut">nenhum</span>';
+    const areas = ac.filter(a => a.escopoTipo === 'AREA'), reps = ac.filter(a => a.escopoTipo === 'REPORT');
+    return (areas.slice(0, 2).map(a => esc(a.escopo.split('/').join(' › ')) + ' (área)').join(', ') + (areas.length > 2 ? ' +' + (areas.length - 2) : '') +
+      (reps.length ? (areas.length ? ' · ' : '') + plural(reps.length, 'report', 'reports') : ''));
+  }
+  function ownerDe(u) {
+    const ac = acessosDe(u.email);
+    if (u.perfil === 'ADMIN') return 'todos';
+    return DD.regs.filter(r => ddcPapel(ac, r) === 'ENVIO').map(r => r.cod).join(', ') || '—';
+  }
+  function renderConfig() {
+    if (abaAtual !== 'config') return;
+    const d = CFG.dados;
+    const nPend = d ? d.solicitacoes.filter(s => s.status === 'Pendente').length : DD.solicitacoesPendentes || 0;
+    $('nSolPend2').innerText = nPend; $('nSolPend2').classList.toggle('hidden', !nPend);
+    if (!d) { $('tbUsuarios').innerHTML = '<tr><td colspan="6" class="vazio">Carregando…</td></tr>'; return; }
+    if (CFG.sub === 'usuarios') renderUsuarios();
+    if (CFG.sub === 'solicitacoes') renderSolicitacoes();
+    if (CFG.sub === 'geral') renderGeral();
+  }
+  function renderUsuarios() {
+    const d = CFG.dados, q = $('uBusca').value.toLowerCase(), fp = $('uPerfil').value, fa = $('uArea').value;
+    const areasTopo = unicos(DD.regs.map(r => ddcPastaReg(r).split('/')[0]));
+    const aAt = $('uArea').value;
+    $('uArea').innerHTML = '<option value="">Todas</option>' + areasTopo.map(a => `<option>${esc(a)}</option>`).join('');
+    $('uArea').value = aAt;
+    const lista = d.usuarios.filter(u => (!q || (u.nome + ' ' + u.email).toLowerCase().includes(q)) && (!fp || u.perfil === fp) &&
+      (!fa || acessosDe(u.email).some(a => (a.escopoTipo === 'AREA' ? a.escopo : ddcPastaReg(DD.regs.find(r => r.cod === a.escopo) || {})).split('/')[0] === fa)))
+      .sort((a, b) => String(a.nome || a.email).localeCompare(String(b.nome || b.email), 'pt-BR'));
+    const nSel = Object.keys(CFG.sel).length;
+    $('uBulk').classList.toggle('hidden', !nSel);
+    $('uNSel').innerText = plural(nSel, 'selecionado', 'selecionados') + ':';
+    const dono = String(d.donoEmail || '').toLowerCase();
+    $('tbUsuarios').innerHTML = (dono && !d.usuarios.some(u => String(u.email).toLowerCase() === dono) ? `<tr><td></td><td><b>${esc(dono)}</b><div class="cmut">dono do app</div></td><td><span class="bdg b-cde">Administrador</span></td><td>Todos os reports</td><td>todos</td><td><span class="bdg b-ok">Ativo</span></td></tr>` : '') +
+      lista.map(u => `<tr data-usuario="${esc(u.email)}">
+        <td><input type="checkbox" data-sel="${esc(u.email)}" ${CFG.sel[u.email] ? 'checked' : ''}></td>
+        <td><b>${esc(u.nome || '-')}</b><div class="cmut">${esc(u.email)}${String(u.email).toLowerCase() === dono ? ' · dono do app' : ''}</div></td>
+        <td><span class="bdg ${u.perfil === 'ADMIN' ? 'b-cde' : u.perfil === 'GESTOR' ? 'b-info' : 'b-mut'}">${esc(PERFIL_ROTULO[u.perfil] || u.perfil)}</span></td>
+        <td>${resumoAcessos(u)}</td><td>${esc(ownerDe(u))}</td>
+        <td><span class="bdg ${u.ativo === 'Não' ? 'b-dan' : 'b-ok'}">${u.ativo === 'Não' ? 'Inativo' : 'Ativo'}</span></td></tr>`).join('')
+      || '<tr><td colspan="6" class="vazio">Nenhum usuário cadastrado. Use “+ Adicionar usuários”.</td></tr>';
+  }
+  function renderSolicitacoes() {
+    const d = CFG.dados, sit = $('sSit').value;
+    const rotEscopo = s => s.replace(/^AREA:/, '📁 ').replace(/^REPORT:/, '').split('/').join(' › ');
+    $('listaSolicitacoes').innerHTML = d.solicitacoes.filter(s => !sit || s.status === sit).map(s => `<div class="solc">
+      <div class="top"><div><b>${esc(s.nome)}</b> · ${esc(s.email)} <span class="cmut">· ${esc(fmtDataHora(s.dataHora))}</span></div>
+        <span class="bdg ${s.status === 'Pendente' ? 'b-warn' : s.status === 'Aprovada' ? 'b-ok' : 'b-dan'}">${esc(s.status)}</span></div>
+      <div class="cmut">Área ${esc(s.area)} · módulos ${esc(s.modulos)} · ${s.papel === 'ENVIO' ? 'Envio (Report Owner)' : 'Consulta'}</div>
+      ${s.escopos ? `<div>${String(s.escopos).split(' | ').filter(Boolean).map(x => `<span class="dq-id">${esc(rotEscopo(x))}</span>`).join(' ')}</div>` : ''}
+      <div class="itexto" style="margin-top:4px">${esc(s.justificativa)}</div>
+      ${s.status !== 'Pendente' ? `<div class="cmut">${esc(s.status)} por ${esc(s.analisadoPor)} em ${esc(fmtDataHora(s.analisadoEm))}${s.motivo ? ' · ' + esc(s.motivo) : ''}</div>`
+        : `<div style="display:flex;gap:8px;margin-top:8px"><button class="pri" data-aprovar="${esc(s.id)}">Aprovar…</button><button class="dan" data-recusar="${esc(s.id)}">Recusar</button></div>`}
+    </div>`).join('') || '<div class="vazio">Nenhuma solicitação para este filtro.</div>';
+  }
+  function renderGeral() {
+    const c = CFG.dados.config, ano = Number(hojeLocal().slice(0, 4));
+    $('cfg-geral').innerHTML = `
+      <div class="g2">
+        <div class="f"><label>E-mail que recebe as solicitações de acesso</label><input id="g_email" value="${esc(c.emailSolicitacoes || '')}"></div>
+        <div class="f"><label>Pasta raiz no Drive compartilhado (link ou ID)</label><input id="g_raiz" value="${esc(c.driveRaizId || '')}"></div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 14px">
+        <button class="pri" id="btnSalvarGeral">💾 Salvar</button>
+        <button class="sec" id="btnGarantirPastas">📁 Verificar e criar as pastas de todos os reports</button>
+        <span class="cmut" id="g_msg"></span>
+      </div>
+      <div class="sec-t">Pastas por report</div>
+      <div class="vnota">A pasta vem do campo “Pasta no Drive” do inventário; vazio, ela é deduzida da área (ex.: Risco Crédito → Riscos, Contabilidade → Finance/Contabil) e o CADOC vai em CADOC/número. Cada envio fica em uma subpasta com a data-base.</div>
+      <div class="tblwrap" style="max-height:300px"><table><thead><tr><th>Report</th><th>Área no inventário</th><th>Pasta</th></tr></thead><tbody>
+        ${DD.regs.slice().sort((a, b) => ddcPastaReg(a).localeCompare(ddcPastaReg(b))).map(r => `<tr data-cod="${esc(r.cod)}"><td><b>${esc(r.cod)}</b></td><td>${esc(r.area || '-')}</td><td><code>${esc(ddcPastaReg(r))}</code>${r.pastaDrive ? '' : ' <span class="cmut">(automática)</span>'}</td></tr>`).join('')}
+      </tbody></table></div>
+      <div class="sec-t">Feriados nacionais considerados em ${ano}</div>
+      <div class="vnota">${Object.keys(ddcFeriados(ano)).sort().map(fmtData).join(' · ')}</div>`;
+    $('btnSalvarGeral').onclick = () => {
+      $('g_msg').innerText = 'Salvando…';
+      rodar('apiDDAdminSalvarConfig', { emailSolicitacoes: $('g_email').value.trim(), driveRaizId: $('g_raiz').value.trim() })
+        .then(res => { aplicarDadosConfig(res); toast('Configurações salvas.'); })
+        .catch(err => { $('g_msg').innerText = ''; alert(err.message); });
+    };
+    $('btnGarantirPastas').onclick = () => {
+      $('g_msg').innerText = 'Verificando as pastas no Drive… (pode levar alguns minutos)';
+      rodar('apiDDAdminGarantirPastas').then(r => {
+        $('g_msg').innerText = `✓ ${r.total} reports verificados · ${plural(r.criadas, 'pasta criada', 'pastas criadas')}` + (r.erros.length ? ' · erros: ' + r.erros.join('; ') : '');
+      }).catch(err => { $('g_msg').innerText = ''; alert(err.message); });
+    };
+  }
+
+  /* ----- painel lateral: usuário, vários usuários, copiar e conceder ----- */
+  const DRW = { modo: '', email: '', nome: '', perfil: 'USUARIO', ativo: 'Sim', grants: {}, emails: '', origem: '', solicitacao: null, filtro: '' };
+  function chaveGrant(a) { return a.escopoTipo + ':' + a.escopo; }
+  function abrirDrawer(modo, opcoes) {
+    opcoes = opcoes || {};
+    Object.assign(DRW, { modo, email: '', nome: '', perfil: 'USUARIO', ativo: 'Sim', grants: {}, emails: '', origem: '', solicitacao: null, filtro: '' }, opcoes);
+    if (modo === 'usuario' && opcoes.email) {
+      const u = CFG.dados.usuarios.find(x => String(x.email).toLowerCase() === String(opcoes.email).toLowerCase());
+      if (u) Object.assign(DRW, { email: u.email, nome: u.nome, perfil: u.perfil, ativo: u.ativo === 'Não' ? 'Não' : 'Sim', existente: true });
+      acessosDe(opcoes.email).forEach(a => { DRW.grants[chaveGrant(a)] = a.papel; });
+    }
+    DRW.abertos = {};
+    desenharDrawer();
+    $('drawer').classList.remove('hidden'); $('drawerFundo').classList.remove('hidden');
+  }
+  function fecharDrawer() { $('drawer').classList.add('hidden'); $('drawerFundo').classList.add('hidden'); }
+  function grantsLista() {
+    return Object.keys(DRW.grants).map(k => { const i = k.indexOf(':'); return { escopoTipo: k.slice(0, i), escopo: k.slice(i + 1), papel: DRW.grants[k] }; });
+  }
+  function htmlArvore() {
+    const raiz = arvoreAreas(), f = DRW.filtro.toLowerCase();
+    const casa = no => !f || no.nome.toLowerCase().includes(f) || no.regs.some(r => (r.cod + ' ' + r.nome).toLowerCase().includes(f)) || Object.values(no.filhos).some(casa);
+    const herdado = caminho => { const p = caminho.split('/'); let best = ''; for (let i = p.length - 1; i >= 1; i--) { const g = DRW.grants['AREA:' + p.slice(0, i).join('/')]; if (g && DDC_PAPEL_PESO[g] > DDC_PAPEL_PESO[best]) best = g; } return best; };
+    const temDentro = no => Object.keys(DRW.grants).some(k => k.indexOf('AREA:' + no.caminho + '/') === 0) || no.regs.some(r => DRW.grants['REPORT:' + r.cod]) || Object.values(no.filhos).some(temDentro);
+    const selPapel = (k, v) => `<select data-papel="${esc(k)}"><option value="CONSULTA" ${v === 'CONSULTA' ? 'selected' : ''}>Consulta</option><option value="ENVIO" ${v === 'ENVIO' ? 'selected' : ''}>Envio (Owner)</option></select>`;
+    const desenhar = (no, nivel) => {
+      if (!casa(no)) return '';
+      // Abre sozinho os ramos com algo marcado dentro (o admin vê de cara o que a pessoa já tem); o clique no ▸/▾ manda
+      const k = 'AREA:' + no.caminho, marcado = DRW.grants[k];
+      const aberto = f || (DRW.abertos[no.caminho] !== undefined ? DRW.abertos[no.caminho] : (nivel === 0 || temDentro(no)));
+      const her = herdado(no.caminho + '/x');
+      const parcial = !marcado && temDentro(no);
+      let h = `<div class="no-arv" style="padding-left:${6 + nivel * 18}px"><span class="tog" data-tog="${esc(no.caminho)}">${aberto ? '▾' : '▸'}</span>
+        <input type="checkbox" data-grant="${esc(k)}" ${marcado ? 'checked' : ''} ${parcial ? 'data-parcial="1"' : ''}> 📁 ${esc(no.nome)}
+        ${her && no.caminho.indexOf('/') > -1 && !marcado ? `<span class="herd">herda ${her === 'ENVIO' ? 'Envio' : 'Consulta'}</span>` : ''}${marcado ? selPapel(k, marcado) : ''}</div>`;
+      if (aberto) {
+        Object.values(no.filhos).sort((a, b) => a.nome.localeCompare(b.nome)).forEach(fl => { h += desenhar(fl, nivel + 1); });
+        no.regs.filter(r => !f || (r.cod + ' ' + r.nome).toLowerCase().includes(f) || no.nome.toLowerCase().includes(f)).sort((a, b) => String(a.cod).localeCompare(String(b.cod), 'pt-BR', { numeric: true })).forEach(r => {
+          const kr = 'REPORT:' + r.cod, m = DRW.grants[kr], hr = herdado(ddcPastaReg(r));
+          h += `<div class="no-arv" style="padding-left:${26 + nivel * 18}px"><input type="checkbox" data-grant="${esc(kr)}" ${m ? 'checked' : ''}> <b>${esc(r.cod)}</b> <span class="cmut">${esc(r.nome)}</span>
+            ${hr && !m ? `<span class="herd">herda ${hr === 'ENVIO' ? 'Envio' : 'Consulta'}</span>` : ''}${m ? selPapel(kr, m) : ''}</div>`;
+        });
+      }
+      return h;
+    };
+    return Object.values(raiz.filhos).sort((a, b) => a.nome.localeCompare(b.nome)).map(n => desenhar(n, 0)).join('') || '<div class="vazio">Nada encontrado.</div>';
+  }
+  function efetivoTexto() {
+    if (DRW.perfil === 'ADMIN') return 'Administrador: vê e envia todos os reports e acessa as Configurações.';
+    const g = grantsLista();
+    const ve = DRW.perfil === 'GESTOR' ? DD.regs.length : DD.regs.filter(r => ddcPapel(g, r)).length;
+    const owner = DD.regs.filter(r => ddcPapel(g, r) === 'ENVIO').length;
+    const areaEnvio = g.filter(a => a.escopoTipo === 'AREA' && a.papel === 'ENVIO');
+    return `Efetivo: vê ${plural(ve, 'report', 'reports')} · Report Owner de ${owner}` +
+      (areaEnvio.length ? ` <span class="dq-note">Envio por área concede envio a ${plural(owner, 'report', 'reports')}.</span>` : '');
+  }
+  function desenharDrawer() {
+    const titulo = { usuario: DRW.existente ? (DRW.nome || DRW.email) : (DRW.solicitacao ? 'Aprovar solicitação' : 'Novo usuário'), multi: 'Adicionar usuários', copiar: 'Copiar acessos de…', conceder: 'Conceder acesso' }[DRW.modo];
+    const comArvore = DRW.modo !== 'copiar' && DRW.perfil !== 'ADMIN';
+    const sel = Object.keys(CFG.sel);
+    $('drawer').innerHTML = `
+      <div class="dtop"><b>${esc(titulo)}</b><button class="sec" id="drwFechar" title="Fechar">✕</button></div>
+      <div class="dcorpo">
+        ${DRW.modo === 'usuario' ? `
+          <div class="f" style="margin-bottom:8px"><label>E-mail *</label><input id="drwEmail" value="${esc(DRW.email)}" ${DRW.existente ? 'disabled' : ''} placeholder="nome@empresa.com"></div>
+          <div class="f" style="margin-bottom:8px"><label>Nome</label><input id="drwNome" value="${esc(DRW.nome)}"></div>` : ''}
+        ${DRW.modo === 'multi' ? `<div class="f" style="margin-bottom:8px"><label>E-mails * (um por linha ou separados por ;)</label><textarea id="drwEmails" style="min-height:90px">${esc(DRW.emails)}</textarea></div>` : ''}
+        ${DRW.modo === 'copiar' ? `
+          <div class="f" style="margin-bottom:8px"><label>Copiar perfil e acessos de</label><select id="drwOrigem"><option value="">Escolha…</option>${CFG.dados.usuarios.map(u => `<option value="${esc(u.email)}" ${u.email === DRW.origem ? 'selected' : ''}>${esc(u.nome || u.email)} (${esc(PERFIL_ROTULO[u.perfil])})</option>`).join('')}</select></div>
+          <div class="f" style="margin-bottom:8px"><label>Para (e-mails, um por linha)</label><textarea id="drwEmails" style="min-height:90px">${esc(DRW.emails || sel.join('\n'))}</textarea></div>
+          <div class="vnota">Os acessos atuais de quem recebe a cópia são substituídos.</div>` : ''}
+        ${DRW.modo === 'conceder' ? `<div class="vnota">Os acessos marcados são <b>somados</b> aos que ${plural(sel.length, 'usuário selecionado já tem', 'usuários selecionados já têm')}.</div>` : ''}
+        ${DRW.modo === 'usuario' || DRW.modo === 'multi' ? `
+          <label style="font-size:10.5px;font-weight:700;color:var(--muted);text-transform:uppercase">Perfil</label>
+          <div class="radios" style="margin:4px 0 6px">${['USUARIO', 'GESTOR', 'ADMIN'].map(p => `<label><input type="radio" name="drwPerfil" value="${p}" ${DRW.perfil === p ? 'checked' : ''}> ${PERFIL_ROTULO[p]}</label>`).join('')}</div>
+          <div class="vnota">${{ USUARIO: 'Vê só os reports e áreas marcados abaixo. Área vale para tudo dentro dela, inclusive reports criados depois.', GESTOR: 'Vê todos os reports e edita o conteúdo. Marque abaixo só onde ele também é Report Owner (Envio).', ADMIN: 'Vê e envia tudo e acessa as Configurações.' }[DRW.perfil]}</div>
+          ${DRW.modo === 'usuario' ? `<label style="display:flex;gap:6px;align-items:center;font-size:13px;margin-bottom:8px"><input type="checkbox" id="drwAtivo" style="width:auto" ${DRW.ativo !== 'Não' ? 'checked' : ''}> Ativo</label>` : ''}` : ''}
+        ${comArvore ? `
+          <input id="drwFiltro" placeholder="🔍 filtrar áreas ou reports (ex.: 3040)" value="${esc(DRW.filtro)}" style="margin-bottom:6px">
+          <div class="arvore" id="drwArvore">${htmlArvore()}</div>` : ''}
+      </div>
+      <div class="drodape"><span class="cmut" style="flex:1" id="drwEfetivo">${DRW.modo === 'copiar' ? '' : efetivoTexto()}</span>
+        <button class="sec" id="drwCancelar">Cancelar</button><button class="pri" id="drwSalvar">${DRW.solicitacao ? 'Aprovar e conceder' : 'Salvar'}</button></div>`;
+    $('drwFechar').onclick = $('drwCancelar').onclick = fecharDrawer;
+    document.querySelectorAll('input[name=drwPerfil]').forEach(r => r.onchange = () => { guardarCamposDrawer(); DRW.perfil = r.value; desenharDrawer(); });
+    if ($('drwFiltro')) $('drwFiltro').oninput = ev => { DRW.filtro = ev.target.value; $('drwArvore').innerHTML = htmlArvore(); marcarParciais(); };
+    if ($('drwArvore')) {
+      marcarParciais();
+      $('drwArvore').onclick = ev => {
+        const t = ev.target.getAttribute('data-tog');
+        if (t !== null) { DRW.abertos[t] = ev.target.textContent.indexOf('▾') === -1; $('drwArvore').innerHTML = htmlArvore(); marcarParciais(); }
+      };
+      $('drwArvore').onchange = ev => {
+        const k = ev.target.getAttribute('data-grant'), kp = ev.target.getAttribute('data-papel');
+        if (k) { if (ev.target.checked) DRW.grants[k] = 'CONSULTA'; else delete DRW.grants[k]; }
+        if (kp) DRW.grants[kp] = ev.target.value;
+        $('drwArvore').innerHTML = htmlArvore(); marcarParciais(); $('drwEfetivo').innerHTML = efetivoTexto();
+      };
+    }
+    $('drwSalvar').onclick = salvarDrawer;
+  }
+  function marcarParciais() { document.querySelectorAll('#drwArvore input[data-parcial]').forEach(c => { c.indeterminate = true; }); }
+  function guardarCamposDrawer() {
+    if ($('drwEmail')) DRW.email = $('drwEmail').value.trim();
+    if ($('drwNome')) DRW.nome = $('drwNome').value.trim();
+    if ($('drwEmails')) DRW.emails = $('drwEmails').value;
+    if ($('drwAtivo')) DRW.ativo = $('drwAtivo').checked ? 'Sim' : 'Não';
+    if ($('drwOrigem')) DRW.origem = $('drwOrigem').value;
+  }
+  function emailsDoTexto(t) { return unicos(String(t || '').split(/[\s;,]+/).map(s => s.trim().toLowerCase()).filter(Boolean)); }
+  function salvarDrawer() {
+    guardarCamposDrawer();
+    const grants = DRW.perfil === 'ADMIN' ? [] : grantsLista();
+    let lista = [];
+    if (DRW.modo === 'usuario') {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(DRW.email)) return alert('Informe um e-mail válido.');
+      if (DRW.perfil === 'USUARIO' && !grants.length && !confirm('Nenhum report ou área marcado: o usuário não vai ver nenhum regulatório. Salvar assim mesmo?')) return;
+      lista = [{ email: DRW.email, nome: DRW.nome, perfil: DRW.perfil, ativo: DRW.ativo, acessos: grants }];
+    } else if (DRW.modo === 'multi') {
+      const emails = emailsDoTexto(DRW.emails);
+      if (!emails.length) return alert('Informe pelo menos um e-mail.');
+      const invalidos = emails.filter(e => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
+      if (invalidos.length) return alert('E-mails inválidos: ' + invalidos.join(', '));
+      const ja = emails.filter(e => CFG.dados.usuarios.some(u => String(u.email).toLowerCase() === e));
+      if (ja.length && !confirm(`${plural(ja.length, 'já está cadastrado', 'já estão cadastrados')} (${ja.join(', ')}) e terá os acessos substituídos. Continuar?`)) return;
+      lista = emails.map(e => ({ email: e, nome: (CFG.dados.usuarios.find(u => String(u.email).toLowerCase() === e) || {}).nome || '', perfil: DRW.perfil, ativo: 'Sim', acessos: grants }));
+    } else if (DRW.modo === 'copiar') {
+      const orig = CFG.dados.usuarios.find(u => u.email === DRW.origem);
+      if (!orig) return alert('Escolha de quem copiar os acessos.');
+      const emails = emailsDoTexto(DRW.emails).filter(e => e !== String(orig.email).toLowerCase());
+      if (!emails.length) return alert('Informe para quem copiar.');
+      const ac = acessosDe(orig.email).map(a => ({ escopoTipo: a.escopoTipo, escopo: a.escopo, papel: a.papel }));
+      lista = emails.map(e => ({ email: e, nome: (CFG.dados.usuarios.find(u => String(u.email).toLowerCase() === e) || {}).nome || '', perfil: orig.perfil, ativo: 'Sim', acessos: ac }));
+    } else if (DRW.modo === 'conceder') {
+      if (!grants.length) return alert('Marque pelo menos uma área ou report.');
+      lista = Object.keys(CFG.sel).map(e => {
+        const u = CFG.dados.usuarios.find(x => x.email === e) || { email: e, perfil: 'USUARIO', ativo: 'Sim' };
+        const mapa = {};
+        acessosDe(e).forEach(a => { mapa[chaveGrant(a)] = a.papel; });
+        grants.forEach(a => { const k = chaveGrant(a); if (!mapa[k] || DDC_PAPEL_PESO[a.papel] > DDC_PAPEL_PESO[mapa[k]]) mapa[k] = a.papel; });
+        return { email: u.email, nome: u.nome, perfil: u.perfil, ativo: u.ativo, acessos: Object.keys(mapa).map(k => { const i = k.indexOf(':'); return { escopoTipo: k.slice(0, i), escopo: k.slice(i + 1), papel: mapa[k] }; }) };
+      });
+    }
+    const btn = $('drwSalvar');
+    btn.disabled = true; btn.innerText = 'Salvando…';
+    const sol = DRW.solicitacao;
+    rodar('apiDDAdminSalvarUsuarios', lista)
+      .then(res => sol ? rodar('apiDDAdminAnalisarSolicitacao', sol.id, 'Aprovada', '') : res)
+      .then(res => { aplicarDadosConfig(res); CFG.sel = {}; fecharDrawer(); renderConfig(); toast(sol ? 'Solicitação aprovada e acesso concedido.' : plural(lista.length, 'usuário salvo', 'usuários salvos') + '.'); })
+      .catch(err => { btn.disabled = false; btn.innerText = sol ? 'Aprovar e conceder' : 'Salvar'; alert(err.message); });
+  }
+  function aprovarSolicitacao(id) {
+    const s = CFG.dados.solicitacoes.find(x => x.id === id);
+    if (!s) return;
+    if (String(s.modulos).indexOf('Dicionário') === -1) {
+      if (!confirm('Esta solicitação é só do Workgroup: conceda o acesso no cadastro de membros do Workgroup. Marcar como aprovada e avisar o solicitante?')) return;
+      return rodar('apiDDAdminAnalisarSolicitacao', id, 'Aprovada', 'Acesso ao Workgroup concedido pelo administrador.').then(aplicarDadosConfig).catch(err => alert(err.message));
+    }
+    const grants = {};
+    String(s.escopos || '').split(' | ').filter(Boolean).forEach(x => {
+      const i = x.indexOf(':'), tipo = x.slice(0, i), esc0 = x.slice(i + 1);
+      if (tipo === 'REPORT' ? DD.regs.some(r => r.cod === esc0) : DD.regs.some(r => (ddcPastaReg(r) + '/').indexOf(esc0 + '/') === 0)) grants[tipo + ':' + esc0] = s.papel === 'ENVIO' ? 'ENVIO' : 'CONSULTA';
+    });
+    const u = CFG.dados.usuarios.find(x => String(x.email).toLowerCase() === String(s.email).toLowerCase());
+    abrirDrawer('usuario', { email: s.email });
+    Object.assign(DRW, { solicitacao: s, nome: (u && u.nome) || s.nome, email: s.email });
+    Object.assign(DRW.grants, grants);
+    desenharDrawer();
+  }
+  function recusarSolicitacao(id) {
+    const motivo = prompt('Motivo da recusa (vai no e-mail para o solicitante):');
+    if (motivo === null) return;
+    if (motivo.trim().length < 3) return alert('Informe o motivo da recusa.');
+    rodar('apiDDAdminAnalisarSolicitacao', id, 'Recusada', motivo.trim()).then(res => { aplicarDadosConfig(res); toast('Solicitação recusada.'); }).catch(err => alert(err.message));
+  }
+  function alterarPerfilEmMassa() {
+    const emails = Object.keys(CFG.sel);
+    const p = prompt(`Novo perfil para ${plural(emails.length, 'usuário', 'usuários')}: digite USUARIO, GESTOR ou ADMIN`, 'GESTOR');
+    if (p === null) return;
+    const perfil = String(p).trim().toUpperCase();
+    if (!PERFIL_ROTULO[perfil]) return alert('Perfil inválido.');
+    const lista = emails.map(e => { const u = CFG.dados.usuarios.find(x => x.email === e); return { email: e, nome: u ? u.nome : '', perfil, ativo: u ? u.ativo : 'Sim', acessos: [] }; });
+    rodar('apiDDAdminSalvarUsuarios', lista, { manterAcessos: true }).then(res => { aplicarDadosConfig(res); CFG.sel = {}; renderConfig(); toast('Perfil alterado.'); }).catch(err => alert(err.message));
+  }
+  function removerEmMassa() {
+    const emails = Object.keys(CFG.sel);
+    if (!confirm(`Remover ${plural(emails.length, 'usuário', 'usuários')} e todos os acessos?\n\n${emails.join('\n')}`)) return;
+    rodar('apiDDAdminRemoverUsuarios', emails).then(res => { aplicarDadosConfig(res); CFG.sel = {}; renderConfig(); toast('Usuários removidos.'); }).catch(err => alert(err.message));
+  }
+  function atualizarCabecalho() {
+    const n = DD.solicitacoesPendentes || 0;
+    $('btnConfig').classList.toggle('hidden', !DD.podeConfigurar);
+    $('nSolPend').innerText = n; $('nSolPend').classList.toggle('hidden', !n);
+    $('lnkPortal').classList.toggle('hidden', !(TEM_SERVIDOR && DD.temWorkgroup));
+    $('lnkPedirWorkgroup').classList.toggle('hidden', !(TEM_SERVIDOR && DD.urlApp && !DD.temWorkgroup));
+    if (DD.urlApp) $('lnkPedirWorkgroup').href = DD.urlApp + '?modulo=workgroup';
+  }
+
   /* ---------- detalhe do data quality check (clique numa linha do relatório) ---------- */
   function pillStatus(s) { return `<span class="dq-pill ${STATUS_CLASSE[s] || 'NE'}">${esc(s)}</span>`; }
   function tabelaOcorrencias(exemplos, total) {
@@ -2156,7 +3103,9 @@
     if (ev.target === m || ev.target.getAttribute('data-fechar')) fecharModal(m.id);
   }));
   document.addEventListener('keydown', ev => {
-    if (ev.key === 'Escape') document.querySelectorAll('.modal:not(.hidden)').forEach(m => fecharModal(m.id));
+    if (ev.key !== 'Escape') return;
+    if (!$('drawer').classList.contains('hidden')) return fecharDrawer();
+    document.querySelectorAll('.modal:not(.hidden)').forEach(m => fecharModal(m.id));
   });
 
   /* ---------- navegação e eventos ---------- */
@@ -2164,11 +3113,14 @@
     abaAtual = aba;
     document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.getAttribute('data-aba') === aba));
     $('aba-regs').classList.toggle('hidden', aba !== 'regs');
+    $('aba-envios').classList.toggle('hidden', aba !== 'envios');
+    $('aba-config').classList.add('hidden');
     $('aba-campos').classList.toggle('hidden', aba !== 'campos');
     $('aba-validar').classList.toggle('hidden', aba !== 'validar');
     $('aba-issues').classList.toggle('hidden', aba !== 'issues');
     if (aba === 'validar') { renderRegras(); verificarIA(); carregarValidacoes(); }
     if (aba === 'issues') { renderIssues(); carregarIssues(); }
+    if (aba === 'envios') renderEnvios();
   }
   document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => trocarAba(b.getAttribute('data-aba'))));
   ['fRegEstado', 'fRegRegulador', 'fRegArea'].forEach(id => $(id).addEventListener('change', renderRegs));
@@ -2177,6 +3129,49 @@
   $('fCampoBusca').addEventListener('input', renderCampos);
   $('tbRegs').addEventListener('click', ev => { const tr = ev.target.closest('tr[data-cod]'); if (tr) abrirReg(tr.getAttribute('data-cod')); });
   $('tbCampos').addEventListener('click', ev => { const tr = ev.target.closest('tr[data-id]'); if (tr) abrirCampo(tr.getAttribute('data-id')); });
+  // Envios
+  ['eArea', 'ePeriodo', 'eMeus'].forEach(id => $(id).addEventListener('change', renderEnvios));
+  $('eStatus').addEventListener('change', () => { ENV.kpi = $('eStatus').value; renderEnvios(); });
+  $('eBusca').addEventListener('input', renderEnvios);
+  $('kpisEnvios').addEventListener('click', ev => { const b = ev.target.closest('[data-kpi]'); if (!b) return; ENV.kpi = ENV.kpi === b.getAttribute('data-kpi') ? '' : b.getAttribute('data-kpi'); $('eStatus').value = ENV.kpi; renderEnvios(); });
+  $('eGrupos').addEventListener('click', ev => {
+    const bt = ev.target.closest('[data-regenvio]');
+    if (bt) return abrirRegistroEnvio(bt.getAttribute('data-regenvio'));
+    const g = ev.target.closest('[data-area]');
+    if (g) { const a = g.getAttribute('data-area'); ENV.recolhidos[a] = !ENV.recolhidos[a]; return renderEnvios(); }
+    const tr = ev.target.closest('tr[data-envrep]');
+    if (tr) { ENV.verTodos = false; abrirEnvioReport(tr.getAttribute('data-envrep')); }
+  });
+  $('btnNovoEnvio').addEventListener('click', () => abrirRegistroEnvio(''));
+  // Configurações (somente Admin)
+  $('btnConfig').addEventListener('click', () => abrirConfig());
+  $('btnVoltarConfig').addEventListener('click', () => trocarAba('regs'));
+  document.querySelectorAll('.subabas button').forEach(b => b.addEventListener('click', () => trocarSubConfig(b.getAttribute('data-sub'))));
+  ['uPerfil', 'uArea'].forEach(id => $(id).addEventListener('change', renderUsuarios));
+  $('uBusca').addEventListener('input', renderUsuarios);
+  $('sSit').addEventListener('change', renderSolicitacoes);
+  $('uTodos').addEventListener('change', ev => {
+    document.querySelectorAll('#tbUsuarios input[data-sel]').forEach(c => { if (ev.target.checked) CFG.sel[c.getAttribute('data-sel')] = true; else delete CFG.sel[c.getAttribute('data-sel')]; });
+    renderUsuarios();
+  });
+  $('tbUsuarios').addEventListener('click', ev => {
+    const c = ev.target.closest('input[data-sel]');
+    if (c) { if (c.checked) CFG.sel[c.getAttribute('data-sel')] = true; else delete CFG.sel[c.getAttribute('data-sel')]; return renderUsuarios(); }
+    const tr = ev.target.closest('tr[data-usuario]');
+    if (tr) abrirDrawer('usuario', { email: tr.getAttribute('data-usuario') });
+  });
+  $('btnAddUsuarios').addEventListener('click', () => abrirDrawer('multi'));
+  $('btnCopiarAcessos').addEventListener('click', () => abrirDrawer('copiar'));
+  $('btnBulkConceder').addEventListener('click', () => abrirDrawer('conceder'));
+  $('btnBulkPerfil').addEventListener('click', alterarPerfilEmMassa);
+  $('btnBulkRemover').addEventListener('click', removerEmMassa);
+  $('listaSolicitacoes').addEventListener('click', ev => {
+    const a = ev.target.closest('[data-aprovar]'), r = ev.target.closest('[data-recusar]');
+    if (a) aprovarSolicitacao(a.getAttribute('data-aprovar'));
+    if (r) recusarSolicitacao(r.getAttribute('data-recusar'));
+  });
+  $('cfg-geral').addEventListener('click', ev => { const tr = ev.target.closest('tr[data-cod]'); if (tr) abrirReg(tr.getAttribute('data-cod')); });
+  $('drawerFundo').addEventListener('click', fecharDrawer);
   $('btnNovoReg').addEventListener('click', () => abrirReg('', true));
   $('btnNovoCampo').addEventListener('click', () => abrirCampo('', true));
   $('vRep').addEventListener('change', () => { VAL.resultado = null; renderResultado(); renderRegras(); renderValidacoes(); });

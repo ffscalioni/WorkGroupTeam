@@ -16,6 +16,33 @@ Aplicativo Web Serverless para gestão visual de **Times Configuráveis, Objetiv
 - **Frontend (`.html`):**
   - `AppShell.html`, `Styles.html`, `View_Kanban.html`, `View_Rotinas.html`, `View_Hierarquia.html`, `View_Relatorios.html`, `View_Config.html`, `Modal_Tarefa.html`, `Modal_CommandPalette.html`, `ClientCore_JS.html`.
 
+## Página inicial e acesso
+- **Roteamento (`acRotear_` em `src/AcessoDicionario.gs`):** quem tem acesso aos dois módulos vê a página de escolha; quem tem acesso a um só entra direto nele; quem não tem acesso (ou abre `?modulo=` de um módulo que não tem) vê o formulário **Solicitar acesso**. O Workgroup usa `DB_Membros`; o Dicionário usa o próprio cadastro (`DD_Usuarios`). O dono do Web App é sempre Administrador.
+- **Solicitação de acesso:** grava em `DD_Solicitacoes` e manda e-mail para o endereço configurado (padrão: fabricio.scalionidesousa.contractor@bbva.com) com o botão "Analisar no app", que abre Configurações › Solicitações. Uma solicitação pendente por pessoa; quem já pediu vê o status. Aprovação e recusa (com motivo) avisam o solicitante por e-mail.
+
+## Dicionário de Dados — perfis e Configurações
+- **Perfis:** **Administrador** (vê e envia tudo e é o único com ⚙️ Configurações), **Gestor** (vê todos os regulatórios e edita o conteúdo; registra envio só se tiver o papel Envio) e **Usuário** (vê só o que foi concedido).
+- **Concessões** (`DD_Acessos`): por **área** (pasta do Drive; vale para tudo abaixo dela, inclusive reports criados depois) ou por **report**, com o papel **Consulta** ou **Envio (Report Owner)**. Concessões só somam acesso.
+- **⚙️ Configurações** (ícone no cabeçalho, com o número de solicitações pendentes):
+  - **Usuários:** busca e filtros, painel lateral com a árvore de áreas e reports (marcar = conceder; papel ao lado; ramos com algo marcado abrem sozinhos; rodapé com o acesso efetivo), "+ Adicionar usuários" (vários e-mails de uma vez), "Copiar acessos de…" e ações em massa (conceder, alterar perfil, remover).
+  - **Solicitações:** "Aprovar…" abre o painel já preenchido com o pedido; "Recusar" pede o motivo.
+  - **Geral:** e-mail que recebe as solicitações, pasta raiz do Drive compartilhado, botão "Verificar e criar as pastas de todos os reports", pasta de cada report e feriados nacionais considerados.
+- Todos os dados do Dicionário (inventário, campos, checks, lineage, validações, issues e envios) são filtrados no servidor pelo acesso de quem chama.
+
+## Dicionário de Dados — aba "📬 Envios"
+- **Monitor:** tabela agrupada por área com indicadores clicáveis. Situação com cor, ícone e texto:
+  - ○ **Não iniciado** (cinza): nenhum envio registrado; o monitor começa a contar no primeiro envio.
+  - ◷ **No prazo** (amarelo): janela aberta e sem envio da data-base cobrada ("Faltam N dias úteis", "Vence hoje").
+  - ✓ **Enviado** (verde): a data-base cobrada já foi enviada; enviado depois do prazo leva a marca "⚑ N d.u. de atraso".
+  - ! **Atrasado** (vermelho): passou do prazo sem envio.
+  - ⟳ **Por evento**: sem contagem de prazo.
+- **Prazo:** a data-base cobrada é o último período encerrado (ex.: 3040, mensal, em dezembro cobra novembro até o 9º dia útil de dezembro). Dias úteis com os feriados nacionais (inclui Carnaval, Sexta-feira Santa e Corpus Christi). A regra vem dos campos "Regra do prazo" do inventário; vazios, ela é interpretada do texto do prazo ("Até 9º dia útil do mês seguinte", "Até o dia 18 do mês subsequente", "60 dias"...). O formulário do regulatório mostra a prévia.
+- **Popup do report:** prazo, responsáveis, ciclo atual e histórico dos envios (data-base, data, no prazo ou com atraso, quem registrou, links do arquivo, das evidências e da pasta).
+- **Registrar envio** (papel Envio): report, data-base (a esperada vem preenchida), arquivo enviado e evidências (do computador, em partes de 5 MB, ou copiados de um link do Drive), data/hora do envio ao regulador, observação e confirmação. Data-base já enviada só como **retificação**.
+- **Pastas no Drive compartilhado:** `<área>/<subárea>/CADOC/<número>/<data-base>/` (evidências em `Evidências/`), criadas se não existirem. A pasta de cada report vem do campo "Pasta no Drive" do inventário; vazio, é deduzida da área (ex.: Risco Crédito → Riscos, Contabilidade → Finance/Contabil, ALM → Finance/ALM).
+- **Código compartilhado:** as regras de pasta, papel, prazo e dias úteis ficam no bloco `DD_COMUM` de `Dicionario.html`; o `build.js` copia esse bloco para o backend, então a tela e o servidor calculam igual.
+- **Permissões novas no Apps Script:** e-mail (`MailApp`) e chamadas externas (`UrlFetchApp`, para o upload resumível no Drive).
+
 ## Dicionário de Dados — aba "🧪 Validar arquivo"
 Valida um arquivo regulatório XML contra os data quality checks **dos campos CDE** do reporte escolhido. O resultado segue o formato do relatório do script `dq_cadoc3040.py`: indicadores, perímetro, conformidade por dimensão, cobertura por campo CDE, resultado por verificação (com as ocorrências) e DQs não executados com o motivo.
 - **O XML não sai do navegador:** é lido em partes de 4 MB (`File.slice`), então arquivos grandes não travam a tela. Ao servidor vão só as regras e o resumo do resultado.

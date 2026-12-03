@@ -160,7 +160,7 @@ function valGravarRegras_(itens) {
 
 /** Salva (ou limpa, com regraExec vazio) a regra executável de um data quality check. Somente Gestor ou Admin. */
 function apiDDSalvarRegraCheck(idCheck, regraExec) {
-  AuthService.exigirPerfil(AuthService.obterContexto(), ['ADMIN', 'GESTOR']);
+  ddExigirPerfil_(['ADMIN', 'GESTOR']);
   const id = String(idCheck || '');
   if (!/^DQ-[A-Za-z0-9-]{1,20}$/.test(id)) throw new Error('Identificador do check inválido.');
   return valGravarRegras_([{ id, regraExec: valNormalizarRegra_(regraExec) }]);
@@ -171,7 +171,7 @@ function apiDDSalvarRegraCheck(idCheck, regraExec) {
  * @param {Array<{id: string, regraExec: (string|Object)}>} lista
  */
 function apiDDSalvarRegrasEmLote(lista) {
-  AuthService.exigirPerfil(AuthService.obterContexto(), ['ADMIN', 'GESTOR']);
+  ddExigirPerfil_(['ADMIN', 'GESTOR']);
   if (!Array.isArray(lista) || !lista.length) throw new Error('Nenhuma regra para salvar.');
   if (lista.length > 1000) throw new Error('Máximo de 1000 regras por envio.');
   const itens = lista.map(it => {
@@ -221,8 +221,8 @@ function valLerComCache_(nome) {
 
 /** Histórico das validações registradas (mais recentes primeiro). Qualquer membro cadastrado. */
 function apiDDListarValidacoes() {
-  AuthService.exigirMembro(AuthService.obterContexto());
-  const lista = valLerComCache_().slice().sort((a, b) => String(b.dataHora).localeCompare(String(a.dataHora)));
+  const ctx = ddExigirAcesso_(), papeis = ddCodsVisiveis_(ctx);
+  const lista = valLerComCache_().filter(x => !!papeis[String(x.codReporte)]).slice().sort((a, b) => String(b.dataHora).localeCompare(String(a.dataHora)));
   return { validacoes: lista, versaoCache: CacheManager.obterVersaoAtual(DD_CONFIG.VERSION_KEY) };
 }
 
@@ -365,7 +365,7 @@ function valHtmlRelatorio_(v, meta) {
  * @param {Object} resumo resultado montado pelo navegador (sem o conteúdo do arquivo)
  */
 function apiDDRegistrarValidacao(resumo) {
-  const ctx = AuthService.exigirMembro(AuthService.obterContexto());
+  const ctx = ddExigirAcesso_();
   // Tela antiga (Dicionario.html anterior) manda o resumo em "regras", sem "verificacoes": o PDF sairia zerado.
   if (!resumo || !Array.isArray(resumo.verificacoes) || !resumo.kpis) {
     throw new Error('A tela do Dicionário está desatualizada em relação ao servidor. Cole o dist/3_Dicionario.html no arquivo ' +
@@ -373,6 +373,7 @@ function apiDDRegistrarValidacao(resumo) {
   }
   const v = valNormalizarResumo_(resumo);
   if (!/^[A-Za-z0-9_.-]{1,20}$/.test(v.codReporte)) throw new Error('Código do regulatório inválido.');
+  ddExigirReg_(ctx, v.codReporte);
   if (!v.arquivo) throw new Error('Informe o nome do arquivo validado.');
 
   const agora = new Date();
@@ -452,8 +453,8 @@ function valMontarIssues_(v, meta, registro) {
 
 /** Issues de data quality (mais recentes primeiro). Qualquer membro cadastrado. */
 function apiDDListarIssues() {
-  AuthService.exigirMembro(AuthService.obterContexto());
-  const lista = valLerComCache_(VAL_CONFIG.ISSUES).slice()
+  const ctx = ddExigirAcesso_(), papeis = ddCodsVisiveis_(ctx);
+  const lista = valLerComCache_(VAL_CONFIG.ISSUES).filter(x => !!papeis[String(x.codReporte)]).slice()
     .sort((a, b) => String(b.dataAnalise).localeCompare(String(a.dataAnalise)) || String(a.id).localeCompare(String(b.id)));
   return { issues: lista, versaoCache: CacheManager.obterVersaoAtual(DD_CONFIG.VERSION_KEY) };
 }
@@ -466,11 +467,11 @@ function apiDDListarIssues() {
  * @param {{justificativa: string, acao: string, tratar: boolean, reabrir: boolean}} dados
  */
 function apiDDTratarIssue(idIssue, dados) {
-  const ctx = AuthService.exigirMembro(AuthService.obterContexto());
+  const ctx = ddExigirAcesso_();
   const id = String(idIssue || '');
   if (!/^ISS-[A-Za-z0-9-]{1,40}$/.test(id)) throw new Error('Identificador do issue inválido.');
   dados = dados || {};
-  if (dados.reabrir === true) AuthService.exigirPerfil(ctx, ['ADMIN', 'GESTOR']);
+  if (dados.reabrir === true && !ddEhGestao_(ctx)) throw new Error('ACESSO NEGADO: reabrir um issue exige perfil Gestor ou Admin.');
   const justificativa = texto_(dados.justificativa, 2000), acao = texto_(dados.acao, 2000);
   if (dados.tratar === true && (justificativa.length < 3 || acao.length < 3)) {
     throw new Error('Para marcar como tratado, preencha a justificativa e a ação.');
@@ -487,6 +488,7 @@ function apiDDTratarIssue(idIssue, dados) {
     const lista = valLerComCache_(VAL_CONFIG.ISSUES);
     const issue = lista.find(x => String(x.id) === id);
     if (!issue) throw new Error('Issue não encontrado: ' + id);
+    ddExigirReg_(ctx, issue.codReporte);
     if (issue.status === 'Tratado' && dados.reabrir !== true) throw new Error('Este issue já foi tratado. Um Gestor ou Admin pode reabri-lo.');
     issue.justificativa = justificativa;
     issue.acao = acao;

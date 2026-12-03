@@ -24,7 +24,7 @@ const DD_CONFIG = Object.freeze({
   PROP_EXCLUIDOS: 'DD_EXCLUIDOS_',
   // Revisão dos cabeçalhos já aplicada numa planilha existente (ver ddGarantirColunas_)
   PROP_VERSAO_COLUNAS: 'DD_VERSAO_COLUNAS',
-  VERSAO_COLUNAS: 2,
+  VERSAO_COLUNAS: 3,
   // Versão própria do cache do Dicionário: gravar aqui não força recarga no Workgroup (e vice-versa)
   VERSION_KEY: 'HUB_V4_DD_VER',
   SHEETS: Object.freeze({
@@ -37,7 +37,9 @@ const DD_CONFIG = Object.freeze({
   // Camadas do lineage, na ordem em que o dado percorre até o arquivo regulatório
   CAMADAS: Object.freeze(['ORIGEM', 'ANALITICO', 'CONSOLIDADO', 'LAYOUT']),
   HEADERS: Object.freeze({
-    DD_Regulatorios: ['cod', 'nome', 'regulador', 'escopo', 'area', 'periodicidade', 'prazo', 'estado', 'condicao', 'sistemaFonte', 'formaEnvio', 'manualidade', 'ownerDado', 'reportOwner', 'responsavelEnvio', 'areaReportOwner', 'tipoReport', 'baseNormativa', 'respLegal', 'diretor', 'nDados', 'nCde', 'dimensoes', 'auditoria', 'armAtual', 'armAlvo', 'link'],
+    DD_Regulatorios: ['cod', 'nome', 'regulador', 'escopo', 'area', 'periodicidade', 'prazo', 'estado', 'condicao', 'sistemaFonte', 'formaEnvio', 'manualidade', 'ownerDado', 'reportOwner', 'responsavelEnvio', 'areaReportOwner', 'tipoReport', 'baseNormativa', 'respLegal', 'diretor', 'nDados', 'nCde', 'dimensoes', 'auditoria', 'armAtual', 'armAlvo', 'link',
+      // Aba "Envios": pasta no Drive compartilhado e regra estruturada do prazo (vazios = deduzidos da área e do texto do prazo)
+      'pastaDrive', 'prazoTipo', 'prazoN', 'prazoMeses'],
     DD_Campos: ['id', 'codReporte', 'reporte', 'bloco', 'dado', 'atributo', 'origem', 'sistemaFonte', 'campoOrigem', 'regra', 'definicao', 'cde', 'area',
       'dataOwner', 'ownerConfirmado', 'slo', 'reportOwner', 'statusAda', 'campoAda', 'origemAda', 'observacoes', 'idElemento', 'outrosRegs', 'evidencia', 'status'],
     // regraExec: regra executável (JSON) usada pela aba "Validar arquivo" (ver ValidacaoArquivo.gs)
@@ -265,7 +267,22 @@ function ddAquecerCache_() {
     versao = CacheManager.salvarEntidadePaginada(nomeAba, ddLerAba_(ss, nomeAba), DD_CONFIG.VERSION_KEY);
   });
   // Histórico da aba "Validar arquivo" e issues de data quality (DD_Validacoes e DD_Issues, ver ValidacaoArquivo.gs)
-  return valAquecerCache_(ss) || versao;
+  versao = valAquecerCache_(ss) || versao;
+  // Acesso (DD_Usuarios, DD_Acessos, DD_Solicitacoes, DD_Config) e envios (DD_Envios)
+  return ddAquecerAbasExtras_(ss) || versao;
+}
+
+/** Abas fora de DD_CONFIG.SHEETS que também ficam na RAM: acesso e envios. */
+function ddAbasExtras_() {
+  return [DD_ACESSO.USUARIOS, DD_ACESSO.ACESSOS, DD_ACESSO.SOLICITACOES, DD_ACESSO.CONFIG, DD_ENVIOS.SHEET];
+}
+
+function ddAquecerAbasExtras_(ss, somente) {
+  let versao = 0;
+  ddAbasExtras_().filter(n => !somente || n === somente).forEach(nome => {
+    if (ss.getSheetByName(nome)) versao = CacheManager.salvarEntidadePaginada(nome, ddLerAba_(ss, nome), DD_CONFIG.VERSION_KEY);
+  });
+  return versao;
 }
 
 /**
@@ -276,6 +293,7 @@ function aoEditarDicionarioManualmente(e) {
   if (!e || !e.range) return;
   const nomeAba = e.range.getSheet().getName();
   if (nomeAba === VAL_CONFIG.SHEET || nomeAba === VAL_CONFIG.ISSUES) { valAquecerCache_(e.source); return; }
+  if (ddAbasExtras_().indexOf(nomeAba) > -1) { ddAquecerAbasExtras_(e.source, nomeAba); return; }
   if (Object.values(DD_CONFIG.SHEETS).indexOf(nomeAba) === -1) return;
   CacheManager.salvarEntidadePaginada(nomeAba, ddLerAba_(e.source, nomeAba), DD_CONFIG.VERSION_KEY);
 }
@@ -322,18 +340,29 @@ function ddGravar_(nomeAba, registro) {
 
 /** Estado completo do Dicionário, servido da RAM do servidor (a planilha só é lida se o cache expirou). */
 function apiDDObterEstado() {
-  const ctx = AuthService.exigirMembro(AuthService.obterContexto());
+  const ctx = ddExigirAcesso_();
   const s = DD_CONFIG.SHEETS;
+  // Perfil Usuário vê só os regulatórios concedidos (e o que é deles); Admin e Gestor veem tudo
+  const papeis = ddCodsVisiveis_(ctx);
+  const doVisivel = item => !!papeis[String(item.codReporte)];
+  const m = acModulosDoUsuario_();
   const estado = {
     usuarioEmail: ctx.email,
+    usuarioNome: ctx.usuario ? ctx.usuario.nome : '',
     perfil: ctx.perfil,
-    podeEditar: AuthService.ehGestao(ctx),
+    podeEditar: ddEhGestao_(ctx),
+    podeConfigurar: ctx.perfil === 'ADMIN',
+    papeis,
+    temWorkgroup: m.hub,
     urlApp: ScriptApp.getService().getUrl(),
     planilhaUrl: ctx.perfil === 'ADMIN' ? ddObterPlanilha_().getUrl() : '',
-    regs: ddLerComCache_(s.REGS),
-    campos: ddLerComCache_(s.CAMPOS),
-    checks: ddLerComCache_(s.CHECKS),
-    lineage: ddLerComCache_(s.LINEAGE)
+    regs: ddLerComCache_(s.REGS).filter(r => !!papeis[String(r.cod)]),
+    campos: ddLerComCache_(s.CAMPOS).filter(doVisivel),
+    checks: ddLerComCache_(s.CHECKS).filter(doVisivel),
+    lineage: ddLerComCache_(s.LINEAGE).filter(doVisivel),
+    envios: envListarVisiveis_(ctx, papeis),
+    hoje: Utilities.formatDate(new Date(), APP_CONFIG.TIMEZONE, 'yyyy-MM-dd'),
+    solicitacoesPendentes: ctx.perfil === 'ADMIN' ? acLer_(DD_ACESSO.SOLICITACOES).filter(x => x.status === 'Pendente').length : 0
   };
   estado.versaoCache = CacheManager.obterVersaoAtual(DD_CONFIG.VERSION_KEY);
   return estado;
@@ -405,17 +434,26 @@ function ddExcluir_(nomeAba, idRegistro) {
 
 /** Cadastro/edição de regulatório (inventário). Somente Gestor ou Admin. */
 function apiDDSalvarRegulatorio(reg) {
-  AuthService.exigirPerfil(AuthService.obterContexto(), ['ADMIN', 'GESTOR']);
+  ddExigirPerfil_(['ADMIN', 'GESTOR']);
   reg = reg || {};
   if (!/^[A-Za-z0-9_.-]{1,20}$/.test(String(reg.cod || ''))) throw new Error('Código do regulatório inválido.');
   if (!texto_(reg.nome, 300)) throw new Error('Informe o nome do reporte.');
-  reg.estado = enum_(reg.estado, ['Reportando', 'Em andamento', 'Condicional', 'Não aplicável'], 'Reportando');
+  reg.estado = enum_(reg.estado, ['Reportando', 'Em andamento', 'Condicional', 'Elaborar e Guardar', 'Não aplicável'], 'Reportando');
+  // Monitor de envios: pasta no Drive e regra do prazo (vazios = deduzidos da área e do texto do prazo)
+  if (reg.pastaDrive !== undefined) reg.pastaDrive = ddcLimparPasta(texto_(reg.pastaDrive, 300));
+  if (reg.prazoTipo !== undefined) reg.prazoTipo = enum_(String(reg.prazoTipo || '').toUpperCase(), ['', 'DU', 'DIA', 'DC'], '');
+  ['prazoN', 'prazoMeses'].forEach(k => {
+    if (reg[k] === undefined || reg[k] === '') return;
+    const n = Math.floor(Number(reg[k]));
+    if (!(n >= 0 && n <= 400)) throw new Error('Valor inválido em ' + k + '.');
+    reg[k] = String(n);
+  });
   return ddGravar_(DD_CONFIG.SHEETS.REGS, reg);
 }
 
 /** Cadastro/edição de campo (lineage, CDE, Data Owner). Somente Gestor ou Admin. */
 function apiDDSalvarCampo(campo) {
-  AuthService.exigirPerfil(AuthService.obterContexto(), ['ADMIN', 'GESTOR']);
+  ddExigirPerfil_(['ADMIN', 'GESTOR']);
   campo = campo || {};
   if (!/^DD-[A-Za-z0-9-]{1,20}$/.test(String(campo.id || ''))) throw new Error('Identificador do campo inválido.');
   if (!texto_(campo.dado, 300)) throw new Error('Informe o nome do dado.');
@@ -427,7 +465,7 @@ function apiDDSalvarCampo(campo) {
  * Exclui um campo junto com os seus data quality checks e o seu lineage. Somente Gestor ou Admin.
  */
 function apiDDExcluirCampo(idCampo) {
-  AuthService.exigirPerfil(AuthService.obterContexto(), ['ADMIN', 'GESTOR']);
+  ddExigirPerfil_(['ADMIN', 'GESTOR']);
   const id = String(idCampo || '');
   if (!/^DD-[A-Za-z0-9-]{1,20}$/.test(id)) throw new Error('Identificador do campo inválido.');
   const s = DD_CONFIG.SHEETS;
@@ -446,7 +484,7 @@ function apiDDExcluirCampo(idCampo) {
  * Somente Gestor ou Admin.
  */
 function apiDDExcluirRegulatorio(codReporte) {
-  AuthService.exigirPerfil(AuthService.obterContexto(), ['ADMIN', 'GESTOR']);
+  ddExigirPerfil_(['ADMIN', 'GESTOR']);
   const cod = String(codReporte || '');
   if (!/^[A-Za-z0-9_.-]{1,20}$/.test(cod)) throw new Error('Código do regulatório inválido.');
   const s = DD_CONFIG.SHEETS;
@@ -464,23 +502,24 @@ function apiDDExcluirRegulatorio(codReporte) {
   return ddExcluirVarios_(filtros, diretos);
 }
 
-/** Data quality check (texto descritivo) de um campo. Qualquer membro cadastrado. */
+/** Data quality check (texto descritivo) de um campo. Qualquer usuário do Dicionário com acesso ao regulatório. */
 function apiDDSalvarCheck(check) {
-  AuthService.exigirMembro(AuthService.obterContexto());
+  const ctx = ddExigirAcesso_();
   check = check || {};
+  ddExigirReg_(ctx, check.codReporte);
   if (!/^DQ-[A-Za-z0-9-]{1,20}$/.test(String(check.id || ''))) throw new Error('Identificador do check inválido.');
   if (!texto_(check.descricao, 2000)) throw new Error('Descreva o data quality check.');
   return ddGravar_(DD_CONFIG.SHEETS.CHECKS, check);
 }
 
 function apiDDExcluirCheck(idCheck) {
-  AuthService.exigirPerfil(AuthService.obterContexto(), ['ADMIN', 'GESTOR']);
+  ddExigirPerfil_(['ADMIN', 'GESTOR']);
   return ddExcluir_(DD_CONFIG.SHEETS.CHECKS, idCheck);
 }
 
 /** Passo do lineage de um campo (sistema, tabela e coluna). Somente Gestor ou Admin. */
 function apiDDSalvarLineage(passo) {
-  AuthService.exigirPerfil(AuthService.obterContexto(), ['ADMIN', 'GESTOR']);
+  ddExigirPerfil_(['ADMIN', 'GESTOR']);
   passo = passo || {};
   if (!/^LN-[A-Za-z0-9-]{1,20}$/.test(String(passo.id || ''))) throw new Error('Identificador do passo de lineage inválido.');
   if (!/^DD-[A-Za-z0-9-]{1,20}$/.test(String(passo.idCampo || ''))) throw new Error('Campo do lineage inválido.');
@@ -491,7 +530,7 @@ function apiDDSalvarLineage(passo) {
 }
 
 function apiDDExcluirLineage(idPasso) {
-  AuthService.exigirPerfil(AuthService.obterContexto(), ['ADMIN', 'GESTOR']);
+  ddExigirPerfil_(['ADMIN', 'GESTOR']);
   return ddExcluir_(DD_CONFIG.SHEETS.LINEAGE, idPasso);
 }
 
