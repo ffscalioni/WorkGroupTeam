@@ -128,6 +128,28 @@ function apiDDApoioRegistrar(dados) {
   });
 }
 
+/**
+ * Troca a coluna de período de um arquivo de apoio já publicado, sem subir o arquivo de novo.
+ * Os períodos são recalculados no navegador (que tem os dados) e só o catálogo muda. Somente Admin.
+ */
+function apiDDApoioAlterarPeriodo(etiqueta, colunaPeriodo, periodos) {
+  ddExigirPerfil_(['ADMIN']);
+  etiqueta = apoioEtiquetaOk_(etiqueta);
+  const col = texto_(colunaPeriodo, 120);
+  const pers = (Array.isArray(periodos) ? periodos : []).slice(0, 5000).map(p => texto_(p, 10)).filter(p => /^\d{4}-\d{2}(-\d{2})?$/.test(p));
+  return acComLock_(() => {
+    const lista = apoioLer_();
+    const atual = lista.find(a => a.etiqueta === etiqueta);
+    if (!atual) throw new Error('Etiqueta não encontrada: ' + etiqueta);
+    let colunas = [];
+    try { colunas = JSON.parse(atual.colunas || '[]'); } catch (e) { colunas = []; }
+    if (col && colunas.indexOf(col) === -1) throw new Error('A coluna ' + col + ' não existe em ' + etiqueta + '.');
+    atual.colunaPeriodo = col;
+    atual.periodos = JSON.stringify(pers);
+    return { ok: true, apoio: atual, apoios: lista, versaoCache: apoioGravar_(lista) };
+  });
+}
+
 /** Exclui uma etiqueta (o arquivo vai para a lixeira do Drive). Somente Admin. */
 function apiDDApoioExcluir(etiqueta) {
   ddExigirPerfil_(['ADMIN']);

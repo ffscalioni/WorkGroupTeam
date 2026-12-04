@@ -1219,6 +1219,8 @@
       min: (c, a, b) => { const x = num(a), y = num(b); return x === null ? y : y === null ? x : Math.min(x, y); },
       max: (c, a, b) => { const x = num(a), y = num(b); return x === null ? y : y === null ? x : Math.max(x, y); },
       // Arquivos de apoio (Configurações › Arquivos de apoio): só as linhas da data-base do XML validado
+      dataIso: (c, x) => { const p = periodoApoio(x); return p.length === 10 ? p : null; },
+      ptax: (c, moeda, tipo) => c.ptax(moeda, tipo),
       apoio: (c, tag, col, valor, ret) => { const t = c.apoio(tag), l = linhasApoio(t, col, valor)[0]; return l ? l[colApoio(t, ret === undefined ? col : ret)] : null; },
       existeApoio: (c, tag, col, valor) => linhasApoio(c.apoio(tag), col, valor).length > 0,
       somaApoio: (c, tag, colSoma, col, valor) => {
@@ -1559,7 +1561,17 @@
         ds.colunas.forEach((c, i) => { idxCol[String(c).trim().toLowerCase()] = i; });
         return (apoioFiltrado[k] = { etiqueta: k, colunas: ds.colunas, idxCol, linhas, indices: {} });
       }
-      function ctxDe(no) { return { no, raiz, vars, anexos: opcoes.anexos || {}, apoio: obterApoio }; }
+      /* PTAX de fechamento do BCB no último dia útil da data-base (carregada pelo servidor antes de validar) */
+      function obterPtax(moeda, tipo) {
+        const m = String(moeda === undefined ? 'USD' : moeda).trim().toUpperCase();
+        if (m === 'BRL' || m === 'R$') return 1;
+        const px = opcoes.ptax;
+        if (!px || !px.moedas) throw new Error('PTAX da data-base não foi carregada (o servidor consulta o BCB ao validar)');
+        const q = px.moedas[m];
+        if (!q) throw new Error(`PTAX de ${m} não disponível para ${px.data || 'a data-base'}`);
+        return String(tipo || 'compra').toLowerCase() === 'venda' ? q.venda : q.compra;
+      }
+      function ctxDe(no) { return { no, raiz, vars, anexos: opcoes.anexos || {}, apoio: obterApoio, ptax: obterPtax }; }
       function falhar(it, c) {
         const { v, p } = it;
         v.falhas++;
@@ -1766,7 +1778,7 @@
       const COSIF = NE('Fonte externa', 'Requer o balancete COSIF da data-base');
       const EXCHANGE = NE('Fonte externa', 'Requer a base de operações do Exchange/Change (não disponível nas fontes atuais)');
       const PTAX = NE('Fonte externa', 'Requer o valor em moeda estrangeira do Change e a PTAX do BCB da data-base');
-      const CADASTRO = NE('Fonte externa', 'Requer o Cadastro Central (bc_pessoa): o XML não traz o dado');
+      const CADASTRO = NE('Fonte externa', 'O 3040 não traz este dado: requer o Cadastro Central (bc_pessoa). Para executar, suba o cadastro como arquivo de apoio (ex.: etiqueta CADASTRO com as colunas CNPJ e CNAE) e escreva a regra com apoio(...)');
       const HISTORICO = NE('Fonte externa', 'Requer as data-bases anteriores (tabelas consolidadas do 3040)');
       const SEM_DESCRICAO = NE('Sem regra definida', "Regra sem descrição no Dicionário (campo 'descricao' vazio)");
       const p = {};
@@ -1830,6 +1842,28 @@
       def('DQ-418', R('Valor contratado no XML em N19,2 e > 0', 'Operação', 'Op', { teste: "regex(VlrContr, '\\d{1,17}(\\.\\d{1,2})?') && num(VlrContr) > 0", chave: 'IPOC', encontrado: 'VlrContr', esperado: 'N19,2 > 0',
         nota: "Dicionário diz 'domínios 01, 02'; VlrContr é valor N19,2. Executado: formato N19,2 e > 0." }));
       def('DQ-209 DQ-349', PTAX);
+      /* Com o arquivo de apoio CONTRATOS_EM_SER (relatório Contratos em Ser do Exchange): o contrato do XML (Contrt = ACC/ACE + NUMERO + ano com 2 dígitos)
+         é localizado pela coluna NUMERO. Só valem se a etiqueta existir em Configurações › Arquivos de apoio (requer); senão, ficam como não executadas com o motivo. */
+      const NUM_CS = 'sub(Contrt, 3, len(Contrt) - 5)';
+      const CS = col => `apoio('CONTRATOS_EM_SER', 'NUMERO', ${NUM_CS}, '${col}')`;
+      const NO_CS = `existeApoio('CONTRATOS_EM_SER', 'NUMERO', ${NUM_CS})`;
+      const FORA_CS = "'contrato fora do CONTRATOS_EM_SER'";
+      // Só operações ativas: as liquidadas (com Inf de saída) não constam do relatório de contratos em ser
+      const RCS = (nome, o) => R(nome, 'Operação', 'Op', Object.assign({ requer: ['CONTRATOS_EM_SER'], chave: 'IPOC', filtro: ATIVA }, o));
+      def('DQ-344', RCS('Data de contratação = DATA-MN do CONTRATOS_EM_SER', {
+        teste: `${NO_CS} && DtContr == dataIso(${CS('DATA-MN')})`, encontrado: 'DtContr', esperado: `=${NO_CS} ? dataIso(${CS('DATA-MN')}) : ${FORA_CS}` }));
+      def('DQ-346', RCS('Data de vencimento = DATA-LQ do CONTRATOS_EM_SER', {
+        teste: `${NO_CS} && DtVencOp == dataIso(${CS('DATA-LQ')})`, encontrado: 'DtVencOp', esperado: `=${NO_CS} ? dataIso(${CS('DATA-LQ')}) : ${FORA_CS}` }));
+      def('DQ-349 DQ-209', RCS('Valor contratado = VALOR-ME do CONTRATOS_EM_SER × PTAX de compra do último dia da data-base (± R$ 1,00)', {
+        teste: `${NO_CS} && abs(num(VlrContr) - round(num(${CS('VALOR-ME')}) * ptax(${CS('MOEDA')}, 'compra'), 2)) <= 1`,
+        encontrado: 'VlrContr', esperado: `=${NO_CS} ? round(num(${CS('VALOR-ME')}) * ptax(${CS('MOEDA')}, 'compra'), 2) : ${FORA_CS}`,
+        nota: 'PTAX de fechamento do BCB (compra) no último dia útil da data-base, consultada pelo servidor.' }));
+      def('DQ-429_', RCS('Perda acumulada = VALOR PERDA do CONTRATOS_EM_SER quando houver perda', {
+        filtro: `${ATIVA} && ${NO_CS} && num(${CS('VALOR PERDA')}) > 0`, teste: `abs(num(ContInstFinRes4966.VlrPerdaAcum) - num(${CS('VALOR PERDA')})) <= 0.01`,
+        encontrado: 'ContInstFinRes4966.VlrPerdaAcum', esperado: `=${CS('VALOR PERDA')}` }));
+      def('DQ-467', RCS('Cliente PJ do XML existe no CONTRATOS_EM_SER (CNPJ completo = DetCli)', {
+        filtro: ATIVA + " && Cli.Tp == '2'", teste: "existeApoio('CONTRATOS_EM_SER', 'CNPJ', DetCli)", encontrado: 'DetCli', esperado: 'CNPJ presente no CONTRATOS_EM_SER',
+        nota: 'O Cd do XML é a raiz do CNPJ (8 dígitos); o CNPJ completo do cliente vem no DetCli da operação.' }));
       def('DQ-425', R('Provisão preenchida para operações ativas', 'Operação', 'Op', { filtro: ATIVA, teste: 'preenchido(ProvConsttd)', chave: 'IPOC', encontrado: 'ProvConsttd', esperado: 'valor (inclusive 0)' }));
       def('DQ-350 DQ-212', R('Provisão = VlrContBr × 1,90% (C4, sem atraso, Res. BCB 352) ± R$ 0,01', 'Operação', 'Op', {
         filtro: ATIVA + ' && preenchido(ProvConsttd) && preenchido(ContInstFinRes4966.VlrContBr)',
@@ -1851,6 +1885,7 @@
         nota: 'Sem a tabela consolidada, não confere o código 19 (ativo problemático).' }));
       def('DQ-227', R('Conta COSIF não enviada no arquivo (eliminada do leiaute em jan/2025)', 'Operação', 'Op', { teste: 'vazio(Cosif)', chave: 'IPOC', encontrado: 'Cosif', esperado: 'atributo ausente' }));
       def('DQ-202 DQ-226 DQ-429 DQ-230 DQ-403 DQ-404', COSIF);
+      p['DQ-429'] = p['DQ-429_']; delete p['DQ-429_']; /* com o CONTRATOS_EM_SER (definida acima) */
       def('DQ-176', NE('Governança', 'Calendário regulatório parametrizado: controle de processo, não verificável no dado'));
       // Garantias
       def('DQ-219', R('Situação da garantia preenchida e no Anexo 47 (01–06)', 'Garantia', 'Gar', { teste: "SitGar in anexo('sit_gar')", chave: 'Op.IPOC', encontrado: 'SitGar', esperado: '01..06' }));
@@ -1965,9 +2000,21 @@
       if (String(k.regraExec || '').trim()) {
         try { return tentar(k.regraExec, 'Base') && it; } catch (e) { it.motivo = 'regra da base inválida: ' + e.message; it.categoria = 'Regra inválida'; }
       }
-      if (padrao[k.id]) { try { return tentar(padrao[k.id], 'Padrão do reporte') && it; } catch (e) { it.motivo = 'regra padrão inválida: ' + e.message; } }
+      // Regra padrão: a executável vale; a "não executável" (fonte externa) só vale se o Gemini não tiver gerado uma regra
+      let semPadrao = null;
+      const pd = padrao[k.id];
+      if (pd) {
+        const falta = (pd.requer || []).filter(t => !APOIO.catalogo.some(a => String(a.etiqueta).toUpperCase() === t));
+        if (falta.length) semPadrao = { categoria: 'Arquivo de apoio ausente', motivo: `suba o arquivo de apoio ${falta.join(', ')} (Configurações › Arquivos de apoio) para executar` };
+        else if (pd.manual) semPadrao = { categoria: pd.categoria, motivo: pd.motivo };
+        else {
+          const fonte = Object.assign({}, pd); delete fonte.requer;
+          try { return tentar(fonte, 'Padrão do reporte') && it; } catch (e) { it.motivo = 'regra padrão inválida: ' + e.message; }
+        }
+      }
       const ia = VAL.regrasIA[k.id];
       if (ia && ia.descricao === k.descricao) { try { return tentar(ia.regra, 'Gemini Nano') && it; } catch (e) {} }
+      if (semPadrao) { it.origem = 'Não executável'; it.categoria = semPadrao.categoria; it.motivo = semPadrao.motivo; return it; }
       const auto = regraAutomatica(k, c, cod);
       if (auto.regra) { try { return tentar(auto.regra, 'Automática') && it; } catch (e) { auto.motivo = e.message; } }
       it.origem = 'Não executável'; it.categoria = it.categoria || 'Sem regra executável'; it.motivo = it.motivo || auto.motivo;
@@ -2105,7 +2152,11 @@
     'ARQUIVOS DE APOIO: quando o check citar um arquivo da lista "Arquivos de apoio" (pela etiqueta ou pelo nome), compare com ele usando ' +
     "apoio('ETIQUETA','colunaChave',valorDoXml,'colunaRetorno') (1º valor encontrado), existeApoio('ETIQUETA','coluna',valor), " +
     "somaApoio('ETIQUETA','colunaSoma','colunaFiltro',valor) e contaApoio('ETIQUETA','colunaFiltro',valor). Use só etiquetas e colunas da lista; " +
-    'o período (data-base) já é filtrado. Somas de dois arquivos: some as duas funções. Exemplos:\n' +
+    'o período (data-base) já é filtrado. Somas de dois arquivos: some as duas funções. ' +
+    'Compare os EXEMPLOS do XML e do arquivo para achar a coluna-chave; se o valor do XML não for igual ao da coluna, derive a chave com sub(x,i,n) e len(x) ' +
+    "(ex.: Contrt='ACC62314956026' e NUMERO=623149560 → sub(Contrt, 3, len(Contrt) - 5)). Datas do arquivo em DD/MM/AAAA: compare com dataIso(valor). " +
+    "Valor em moeda estrangeira convertido pela PTAX do último dia da data-base: num(valorME) * ptax(moeda, 'compra') (a PTAX vem do BCB). " +
+    'Também há abs(x), round(x,n), min(a,b), max(a,b). Quando o arquivo de apoio citado existir na lista, NÃO responda "Fonte externa". Exemplos:\n' +
     "Check \"VlrContBr deve ser igual ao saldo do contrato no arquivo SALDOS\" (escopo Op) → {\"v\":2,\"nome\":\"VlrContBr = saldo em SALDOS\",\"escopo\":\"Op\",\"teste\":\"abs(num(ContInstFinRes4966.VlrContBr) - num(apoio('SALDOS', 'contrato', Contrt, 'saldo'))) <= 0.01\",\"encontrado\":\"ContInstFinRes4966.VlrContBr\",\"esperado\":\"=apoio('SALDOS', 'contrato', Contrt, 'saldo')\"}\n" +
     "Check \"O cliente deve existir no CADASTRO\" (escopo Cli) → {\"v\":2,\"nome\":\"Cliente no CADASTRO\",\"escopo\":\"Cli\",\"teste\":\"existeApoio('CADASTRO', 'cnpj', Cd)\",\"encontrado\":\"Cd\",\"esperado\":\"existir em CADASTRO\"}";
   function extrairJson(t) {
@@ -2118,13 +2169,18 @@
     const LM = apiIA();
     if (!LM || VAL.rodando) return;
     const cod = $('vRep').value;
-    const alvos = VAL.regras.filter(it => it.origem !== 'Base' && it.origem !== 'Padrão do reporte' && it.atributo &&
+    const alvos = VAL.regras.filter(it => it.origem !== 'Base' && it.origem !== 'Padrão do reporte' && it.atributo && it.categoria !== 'Arquivo de apoio ausente' &&
       !(VAL.regrasIA[it.k.id] && VAL.regrasIA[it.k.id].descricao === it.k.descricao));
     if (!alvos.length) return toast('Todos os checks de CDE com atributo já têm regra da base, padrão do reporte ou do Gemini Nano.');
     VAL.rodando = true; VAL.cancelar = false; mostrarProgresso(true);
     let sessao = null, feitas = 0, ok = 0;
     try {
       if (!APOIO.carregado) await new Promise(r => carregarCatalogoApoio(r));
+      // Dados dos arquivos de apoio (memória do navegador ou servidor) para mostrar exemplos ao Gemini
+      const dadosApoio = {};
+      for (const a of APOIO.catalogo.slice(0, 6)) {
+        try { progresso(0, `Lendo o arquivo de apoio ${a.etiqueta}…`); dadosApoio[a.etiqueta] = await carregarApoio(a.etiqueta); } catch (e) { console.warn(a.etiqueta + ': ' + e.message); }
+      }
       progresso(0, 'Preparando o Gemini Nano…');
       try {
         sessao = await LM.create({
@@ -2139,9 +2195,11 @@
         const irmaos = unicos(DD.campos.filter(c => c.codReporte === cod && c.bloco === (it.c && it.c.bloco)).map(atributoDoCampo)).join(', ');
         try {
           const s = sessao.clone ? await sessao.clone() : sessao;
+          const exXml = await amostraXml(escopo);
           const resp = await s.prompt(`Escopo: ${escopo}\nAtributo: ${it.atributo}\nOutros atributos do mesmo bloco: ${irmaos || '-'}\n` +
+            (exXml ? `Exemplo do XML: ${exXml}\n` : '') +
             `Campo: ${it.c ? it.c.dado : ''}\nDimensão: ${it.k.tipo || '-'}\n` +
-            `Arquivos de apoio: ${APOIO.catalogo.length ? '\n' + resumoApoios(1500) : 'nenhum'}\nCheck: ${it.k.descricao}`);
+            `Arquivos de apoio: ${APOIO.catalogo.length ? '\n' + resumoApoiosIA(it.k.descricao, dadosApoio, 2200) : 'nenhum'}\nCheck: ${it.k.descricao}`);
           if (s !== sessao && s.destroy) s.destroy();
           const r = extrairJson(resp);
           const o = Array.isArray(r) ? r[0] : r;
@@ -2278,7 +2336,18 @@
         apoio[tag] = await carregarApoio(tag, f => progresso(f, `Carregando o arquivo de apoio ${tag}… ${Math.round(f * 100)}%`));
       } catch (e) { console.warn('Arquivo de apoio ' + tag + ': ' + e.message); }
     }
-    const exec = VALX.criarExecucao(verifs, { anexos: VAL_ANEXOS[cod] || {}, arquivo: arq.name, perimetro: VAL_PERIMETRO[cod] || [], apoio });
+    // PTAX do BCB (servidor) quando alguma regra usa ptax(...): data-base lida do cabeçalho do XML
+    let ptax = null;
+    if (/\bptax\s*\(/.test(JSON.stringify(verifs.map(v => v.partes))) && TEM_SERVIDOR) {
+      try {
+        const mDb = /DtBase\s*=\s*["'](\d{4}-\d{2})/.exec(await arq.slice(0, 4096).text());
+        if (mDb) {
+          progresso(0, `Consultando a PTAX de ${mDb[1]} no Banco Central…`);
+          ptax = await new Promise((ok, erro) => google.script.run.withSuccessHandler(ok).withFailureHandler(erro).apiDDPtax(mDb[1]));
+        }
+      } catch (e) { console.warn('PTAX: ' + e.message); }
+    }
+    const exec = VALX.criarExecucao(verifs, { anexos: VAL_ANEXOS[cod] || {}, arquivo: arq.name, perimetro: VAL_PERIMETRO[cod] || [], apoio, ptax });
     const leitor = VALX.criarLeitor(exec);
     const inicio = Date.now();
     try {
@@ -2342,7 +2411,7 @@
         ${v.exemplos.map(e => `<tr><td>${esc(e.chave)}</td><td>${esc(e.encontrado)}</td><td>${esc(e.esperado)}</td></tr>`).join('')}</tbody></table>
         ${v.falhas > v.exemplos.length ? `<div class="cmut">… e mais ${fmtN(v.falhas - v.exemplos.length)} registro(s).</div>` : ''}</details>` : '';
       return `<tr data-status="${esc(v.status)}" data-vi="${r.verificacoes.indexOf(v)}" title="Clique para ver o data quality check"><td>${pill(v.status)}</td><td>${v.ids.map(id => `<span class="dq-id">${esc(id)}</span>`).join(' ')}</td>
-        <td><b>${esc(v.nome)}</b> <span class="dq-tag">CDE</span>${v.descricao ? `<div class="cmut">Dicionário: ${esc(v.descricao)}</div>` : ''}${v.nota ? `<div class="dq-note">${esc(v.nota)}</div>` : ''}${det}</td>
+        <td><b>${esc(v.nome)}</b> <span class="dq-tag">CDE</span>${v.descricao ? `<div class="cmut">Dicionário: ${esc(v.descricao)}</div>` : ''}${v.origem ? `<div class="cmut">Regra: ${esc(v.origem)}${v.origem === 'Base' ? ' (gravada na planilha)' : ' (não gravada na planilha)'}</div>` : ''}${v.nota ? `<div class="dq-note">${esc(v.nota)}</div>` : ''}${det}</td>
         <td>${esc(v.entidade)}</td><td>${esc(v.fonte)}</td><td>${esc(v.campo || '—')}<div class="cmut dq-mono">${esc(v.atributo || '')}</div></td>
         <td>${esc(v.tipo)}</td><td>${esc(v.prioridade)}</td><td class="dq-num">${fmtN(v.avaliados)}</td><td class="dq-num">${fmtN(v.falhas)}</td><td class="dq-num">${pct.toFixed(1)}%</td></tr>`;
     }).join('');
@@ -3134,6 +3203,33 @@
       .catch(err => console.warn('Arquivos de apoio: ' + err.message));
   }
   /** Texto curto com as etiquetas e colunas (vai no prompt do Gemini e na ajuda das regras). */
+  /**
+   * Arquivos de apoio para o prompt do Gemini Nano: colunas e 2 linhas de exemplo (da data-base, se houver), para ele
+   * descobrir a coluna-chave e como derivar a chave do XML. Os citados no texto do check vêm primeiro.
+   */
+  function resumoApoiosIA(textoCheck, dados, max) {
+    const t = String(textoCheck || '').toUpperCase();
+    const citados = APOIO.catalogo.filter(a => t.indexOf(String(a.etiqueta).toUpperCase()) > -1 || (a.nome && t.indexOf(String(a.nome).toUpperCase()) > -1));
+    const lista = (citados.length ? citados : APOIO.catalogo).slice(0, 4);
+    const txt = lista.map(a => {
+      const ds = dados[a.etiqueta];
+      const cols = ds ? ds.colunas : colunasApoio(a);
+      const ex = ds ? ds.linhas.slice(0, 2).map(l => cols.map((c, i) => String(l[i] === undefined || l[i] === null ? '' : l[i]).trim() ? c + '=' + String(l[i]).trim().slice(0, 24) : '').filter(Boolean).join('; ')) : [];
+      return `${a.etiqueta} (${a.nome}): colunas ${cols.join(', ')}${a.colunaPeriodo ? ' · período na coluna ' + a.colunaPeriodo + ' (já filtrado)' : ''}` +
+        ex.map((e, i) => `\n  exemplo ${i + 1}: ${e}`).join('');
+    }).join('\n');
+    return max && txt.length > max ? txt.slice(0, max) + '…' : txt;
+  }
+  /** 1º elemento do escopo no XML selecionado, com os atributos (fica no navegador: o Gemini Nano roda no próprio Chrome). */
+  async function amostraXml(escopo) {
+    if (!VAL.arquivo || !escopo || escopo === '*') return '';
+    if (VAL._amostraXml === undefined || VAL._amostraArq !== VAL.arquivo) {
+      VAL._amostraArq = VAL.arquivo;
+      try { VAL._amostraXml = await VAL.arquivo.slice(0, 300000).text(); } catch (e) { VAL._amostraXml = ''; }
+    }
+    const m = new RegExp('<' + escopo + '\\s([^>]*)>').exec(VAL._amostraXml || '');
+    return m ? '<' + escopo + ' ' + m[1].trim().slice(0, 500) + '>' : '';
+  }
   function resumoApoios(max) {
     const t = APOIO.catalogo.map(a => `${a.etiqueta} (${a.nome}): colunas ${colunasApoio(a).join(', ')}${a.colunaPeriodo ? ' · período na coluna ' + a.colunaPeriodo : ''}`).join('\n');
     return max && t.length > max ? t.slice(0, max) + '…' : t;
@@ -3168,7 +3264,7 @@
     if (!a) throw new Error('Arquivo de apoio não cadastrado: ' + etiqueta);
     let local = null;
     try { local = await bancoLer(etiqueta); } catch (e) { /* sem IndexedDB: baixa toda vez */ }
-    if (local && String(local.versao) === String(a.versao)) return local;
+    if (local && String(local.versao) === String(a.versao)) return Object.assign({}, local, { colunaPeriodo: a.colunaPeriodo || '' });
     const partes = [];
     let inicio = 0, total = Number(a.tamanho) || 0;
     for (;;) {
@@ -3181,7 +3277,7 @@
     const dados = JSON.parse(await gunzipBytes(new Blob(partes)));
     const reg = { etiqueta, versao: a.versao, colunas: dados.colunas, colunaPeriodo: dados.colunaPeriodo || '', linhas: dados.linhas };
     try { await bancoGravar(reg); } catch (e) { console.warn('IndexedDB: ' + e.message); }
-    return reg;
+    return Object.assign({}, reg, { colunaPeriodo: a.colunaPeriodo || '' });
   }
   /** Etiquetas usadas pelas regras (para carregar só o necessário antes de validar). */
   function etiquetasUsadas(verifs) {
@@ -3366,7 +3462,11 @@
     const pontua = (c, i) => {
       const amostra = d.linhas.slice(0, 200).map(l => l[i]).filter(v => String(v).trim() !== '');
       const ok = amostra.filter(v => VALX.periodoApoio(v)).length / (amostra.length || 1);
-      return ok + (/data|dt|per[ií]odo|base|m[eê]s|compet|refer/i.test(c) ? 0.5 : 0);
+      // Nome de data-base/competência pesa mais que uma data qualquer (ex.: DATA-BASE vence DATA-OP)
+      const nome = /data[\s_-]*base|dt[\s_-]*base|compet|refer|per[ií]odo|m[eê]s[\s_-]*ref|ano[\s_-]*m[eê]s/i.test(c) ? 1 : /data|dt|m[eê]s/i.test(c) ? 0.3 : 0;
+      // Data-base costuma ter poucos valores distintos
+      const distintos = new Set(amostra.map(v => (VALX.periodoApoio(v) || '').slice(0, 7))).size;
+      return ok + nome + (ok && distintos <= 3 ? 0.3 : 0);
     };
     let melhor = '', nota = 0.79;
     d.colunas.forEach((c, i) => { const p = pontua(c, i); if (p > nota) { nota = p; melhor = c; } });
@@ -3396,12 +3496,35 @@
           return `<tr data-apoio="${esc(a.etiqueta)}"><td><b class="dq-mono">${esc(a.etiqueta)}</b></td>
             <td>${esc(a.nome)}<div class="cmut">${esc(a.descricao || '')}</div><div class="cmut">${esc(a.formato)} · ${esc(a.origemNome)}</div></td>
             <td title="${esc(cols.join(', '))}">${cols.length} <span class="cmut">${esc(cols.slice(0, 6).join(', '))}${cols.length > 6 ? '…' : ''}</span></td>
-            <td>${a.colunaPeriodo ? `<code>${esc(a.colunaPeriodo)}</code><div class="cmut">${pers.length ? esc(fmtDB(pers[0])) + ' a ' + esc(fmtDB(pers[pers.length - 1])) + ' (' + pers.length + ')' : 'nenhum reconhecido'}</div>` : '<span class="cmut">sem período (vale para todas)</span>'}</td>
+            <td><select data-periodo-apoio="${esc(a.etiqueta)}" title="Coluna com a data-base de cada linha: só entram nas regras as linhas da data-base do XML validado">
+                <option value="">(sem período: vale para todas)</option>${cols.map(c => `<option value="${esc(c)}" ${c === a.colunaPeriodo ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
+              <div class="cmut">${a.colunaPeriodo ? (pers.length ? esc(fmtDB(pers[0])) + ' a ' + esc(fmtDB(pers[pers.length - 1])) + ' (' + pers.length + ' período(s))' : 'nenhum período reconhecido') : 'todas as linhas valem para qualquer data-base'}</div></td>
             <td class="dq-num">${fmtN(a.linhas)}</td>
             <td>v${esc(a.versao)}<div class="cmut">${esc(fmtDataHora(a.enviadoEm))} · ${esc(a.enviadoPor)}</div></td>
             <td style="white-space:nowrap"><button class="sec" data-atualizar="${esc(a.etiqueta)}">Atualizar…</button> <button class="dan" data-excluir-apoio="${esc(a.etiqueta)}">🗑️</button></td></tr>`; }).join('')
           || '<tr><td colspan="7" class="vazio">Nenhum arquivo de apoio. Use “+ Novo arquivo de apoio”.</td></tr>'}</tbody></table></div>`;
     $('btnNovoApoio').onclick = () => abrirEnvioApoio('');
+    el.querySelectorAll('[data-periodo-apoio]').forEach(s => s.onchange = () => alterarPeriodoApoio(s.getAttribute('data-periodo-apoio'), s.value, s));
+  }
+  /** Troca a coluna de período sem novo upload: recalcula os períodos com os dados (memória do navegador ou servidor). */
+  async function alterarPeriodoApoio(etiqueta, coluna, sel) {
+    const a = APOIO.catalogo.find(x => x.etiqueta === etiqueta);
+    if (!a) return;
+    if (!confirm(`Usar ${coluna ? 'a coluna ' + coluna : 'nenhuma coluna'} como período de ${etiqueta}?\n\nAs regras passam a usar só as linhas da data-base do XML validado nessa coluna.`)) { sel.value = a.colunaPeriodo || ''; return; }
+    sel.disabled = true;
+    try {
+      const ds = await carregarApoio(etiqueta);
+      const pers = coluna ? periodosDe(ds, coluna) : { periodos: [], semPeriodo: 0 };
+      if (coluna && !pers.periodos.length) throw new Error(`nenhuma data reconhecida na coluna ${coluna}`);
+      const res = await rodar('apiDDApoioAlterarPeriodo', etiqueta, coluna, pers.periodos);
+      APOIO.catalogo = res.apoios || APOIO.catalogo;
+      if (res.versaoCache) { DD.versaoCache = String(res.versaoCache); salvarCacheLocal(); }
+      renderApoios(); renderApoiosNaValidacao();
+      toast(`${etiqueta}: período na coluna ${coluna || '(nenhuma)'}` + (pers.periodos.length ? ` · ${pers.periodos.map(fmtDB).join(', ')}` : '') + (pers.semPeriodo ? ` · ${pers.semPeriodo} linha(s) sem data` : ''));
+    } catch (e) {
+      sel.value = a.colunaPeriodo || ''; sel.disabled = false;
+      alert('Não foi possível trocar a coluna de período: ' + e.message);
+    }
   }
   function abrirEnvioApoio(etiqueta) {
     APOIO.lido = null; APOIO.arquivo = null;
@@ -3766,7 +3889,7 @@
     $('aba-campos').classList.toggle('hidden', aba !== 'campos');
     $('aba-validar').classList.toggle('hidden', aba !== 'validar');
     $('aba-issues').classList.toggle('hidden', aba !== 'issues');
-    if (aba === 'validar') { iniciarValidar(); verificarIA(); carregarValidacoes(); carregarCatalogoApoio(renderApoiosNaValidacao); }
+    if (aba === 'validar') { iniciarValidar(); verificarIA(); carregarValidacoes(); carregarCatalogoApoio(() => { renderApoiosNaValidacao(); if (!VAL.rodando) renderRegras(); }); }
     if (aba === 'issues') { renderIssues(); carregarIssues(); }
     if (aba === 'envios') renderEnvios();
   }

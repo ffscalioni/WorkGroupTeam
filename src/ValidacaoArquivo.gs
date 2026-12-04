@@ -302,24 +302,20 @@ function valNormalizarResumo_(r) {
 
 /** PDF no mesmo formato do relatório da tela (e do relatório do script Python do 3040). */
 function valHtmlRelatorio_(v, meta) {
+  // O conversor HTML→PDF do Drive ignora fundo em <div>/<span> e em tabelas aninhadas: cores de fundo só em células
+  // de tabelas de primeiro nível (style + bgcolor); selos e chips usam a cor do texto.
   const e = valEscHtml_;
   const k = v.kpis;
   const n = x => Number(x || 0).toLocaleString('pt-BR');
-  const cls = { 'OK': 'OK', 'FALHA': 'FALHA', 'ALERTA': 'ALERTA', 'N/A': 'NA', 'ERRO': 'ERRO', 'NÃO EXECUTADA': 'NE' };
-  const pill = s => '<span class="pill ' + (cls[s] || 'NE') + '">' + e(s) + '</span>';
-  // Mesmo gráfico de barras da tela: as 12 dimensões do RC18 sempre (ddcConformidadeDimensoes, bloco DD_COMUM); verde >= 95%, amarelo >= 80%, vermelho abaixo
+  const COR = { 'OK': '#1f8a5b', 'FALHA': '#c23b3b', 'ALERTA': '#c27c0e', 'N/A': '#8a93a6', 'ERRO': '#000000', 'NÃO EXECUTADA': '#5b6b8c' };
+  const cor = s => COR[s] || '#5b6b8c';
+  const fundo = c => 'background:' + c + '" bgcolor="' + c;
+  const celStatus = s => '<td style="' + fundo(cor(s)) + '" class="st"><b style="color:#ffffff">' + e(s) + '</b></td>';
   const corPct = p => p >= 95 ? '#1f8a5b' : p >= 80 ? '#c27c0e' : '#c23b3b';
-  const barra = pct => '<table class="bar"><tr>' + (pct > 0 ? '<td style="width:' + pct.toFixed(1) + '%;background:' + corPct(pct) + '"></td>' : '') +
-    (pct < 100 ? '<td style="background:#eceff4"></td>' : '') + '</tr></table>';
-  const vazia = '<table class="bar"><tr><td style="background:#f1f3f7;border:1px dashed #cbd5e1"></td></tr></table>';
-  const linhasDim = ddcConformidadeDimensoes(v.verificacoes, v.catalogo).map(d => {
-    const rot = e(d.dimensao) + (d.rc18 ? '' : ' <small>(fora do RC18)</small>');
-    if (d.pct === null) return '<tr><td class="dimn" style="color:#8a93a6">' + rot + '</td><td class="dimb">' + vazia + '</td><td class="num dimp"><small>' + (d.situacao === 'sem-dq' ? 'sem DQ' : 'não exec.') + '</small></td></tr>';
-    return '<tr><td class="dimn">' + rot + '</td><td class="dimb">' + barra(d.pct) + '</td><td class="num dimp">' + d.pct.toFixed(1) + '%</td></tr>';
-  }).join('');
-  // Cartões de indicadores com as mesmas cores da tela
-  const cartao = (rotulo, valor, sub, cor) => '<td class="card"><div class="cl">' + rotulo + '</div><div class="cv" style="color:' + cor + '">' + valor + '</div><div class="cs">' + sub + '</div></td>';
   const pctTxt = x => x.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+  // Cartões de indicadores com as mesmas cores da tela
+  const cartao = (rotulo, valor, sub, c) => '<td class="card"><div class="cl">' + rotulo + '</div><div class="cv" style="color:' + c + '">' + valor + '</div><div class="cs">' + sub + '</div></td>';
   const cartoes = '<table class="cards"><tr>' +
     cartao('Conformidade das verificações', pctTxt(k.conformidade) + '%', n(k.totOk) + ' de ' + n(k.totAv) + ' registros avaliados', corPct(k.conformidade)) +
     cartao('Cobertura dos DQs de CDE', k.nExec + '/' + k.nDqCde, 'executados (' + (k.nDqCde ? Math.round(k.nExec / k.nDqCde * 100) : 0) + '%) · ' + k.nCampos + ' campos CDE', '#1d2433') +
@@ -327,64 +323,77 @@ function valHtmlRelatorio_(v, meta) {
     cartao('DQs CDE com falha', k.falha, 'prioridade alta', '#c23b3b') +
     cartao('DQs CDE em alerta', k.alerta, 'prioridade média/baixa', '#c27c0e') +
     cartao('DQs CDE não executados', k.ne, 'fonte externa ou regra indefinida', '#5b6b8c') + '</tr></table>';
-  // Barra de cobertura da conformidade dos DQs (OK / N/A / falha / alerta / não executado), igual em proporção aos cartões
+
+  // Barra empilhada com a situação dos DQs (cada segmento é uma célula colorida)
   const totDq = k.ok + k.na + k.falha + k.alerta + k.ne;
-  const seg = (q, cor, rot) => q ? '<td style="width:' + (q / totDq * 100).toFixed(2) + '%;background:' + cor + '" title="' + rot + '"></td>' : '';
-  const barraDqs = totDq ? '<table class="bar stack"><tr>' + seg(k.ok, '#1f8a5b', 'OK') + seg(k.na, '#8a93a6', 'N/A') + seg(k.falha, '#c23b3b', 'Falha') +
-    seg(k.alerta, '#c27c0e', 'Alerta') + seg(k.ne, '#cbd5e1', 'Não executado') + '</tr></table><div class="leg">' +
-    [['#1f8a5b', 'OK', k.ok], ['#8a93a6', 'N/A', k.na], ['#c23b3b', 'Falha', k.falha], ['#c27c0e', 'Alerta', k.alerta], ['#cbd5e1', 'Não executado', k.ne]]
-      .map(x => '<span><i style="background:' + x[0] + '"></i>' + x[1] + ': <b>' + x[2] + '</b></span>').join('') + '</div>' : '';
+  const partes = [['#1f8a5b', 'OK', k.ok], ['#8a93a6', 'N/A', k.na], ['#c23b3b', 'Falha', k.falha], ['#c27c0e', 'Alerta', k.alerta], ['#cbd5e1', 'Não executado', k.ne]];
+  const barraDqs = totDq ? '<table class="barra"><tr>' + partes.filter(x => x[2]).map(x => '<td style="width:' + (x[2] / totDq * 100).toFixed(2) + '%;' + fundo(x[0]) + '"></td>').join('') + '</tr></table>' +
+    '<div class="leg">' + partes.map(x => '<b style="color:' + x[0] + '">■</b> ' + x[1] + ': <b>' + x[2] + '</b>').join('&nbsp;&nbsp;&nbsp;&nbsp;') + '</div>' : '';
+
+  // Conformidade por dimensão: uma tabela de 1º nível por dimensão (as 12 do RC18 sempre, depois as fora do RC18)
+  const BARRA = 66; // % da largura ocupada pela barra
+  const linhaDim = d => {
+    const rot = '<td class="dn"' + (d.pct === null ? ' style="color:#8a93a6"' : '') + '>' + e(d.dimensao) + (d.rc18 ? '' : ' <small>(fora do RC18)</small>') + '</td>';
+    let meio;
+    if (d.pct === null) meio = '<td style="width:' + BARRA + '%;' + fundo('#f1f3f7') + ';border:1px dashed #cbd5e1"></td>';
+    else {
+      const w = Math.max(0, Math.min(100, d.pct)) * BARRA / 100;
+      meio = (w > 0 ? '<td style="width:' + w.toFixed(2) + '%;' + fundo(corPct(d.pct)) + '"></td>' : '') +
+        (w < BARRA ? '<td style="width:' + (BARRA - w).toFixed(2) + '%;' + fundo('#e6e9ef') + '"></td>' : '');
+    }
+    const val = '<td class="dv">' + (d.pct === null ? '<small>' + (d.situacao === 'sem-dq' ? 'sem DQ' : 'não exec.') + '</small>' : '<b style="color:' + corPct(d.pct) + '">' + d.pct.toFixed(1) + '%</b>') + '</td>';
+    return '<table class="dim"><tr>' + rot + meio + val + '</tr></table>';
+  };
+  const graficoDim = ddcConformidadeDimensoes(v.verificacoes, v.catalogo).map(linhaDim).join('');
+
   const linhasCde = v.cdes.map(c => {
     const q = v.catalogo.filter(x => x.idCampo === c.id);
     const ex = q.filter(x => ['OK', 'FALHA', 'ALERTA', 'N/A'].indexOf(x.status) > -1).length;
     const pior = q.some(x => x.status === 'FALHA') ? 'FALHA' : q.some(x => x.status === 'ALERTA') ? 'ALERTA' : ex ? 'OK' : 'NÃO EXECUTADA';
-    return '<tr><td>' + pill(pior) + '</td><td>' + e(c.id) + '</td><td><b>' + e(c.dado) + '</b><br><small>' + e(c.atributo) + '</small></td><td>' + e(c.bloco) +
-      '</td><td class="num">' + q.length + '</td><td class="num">' + ex + '</td><td>' + q.map(x => '<span class="chip ' + (cls[x.status] || 'NE') + '">' + e(x.dq) + '</span>').join(' ') + '</td></tr>';
+    return '<tr>' + celStatus(pior) + '<td class="nw">' + e(c.id) + '</td><td><b>' + e(c.dado) + '</b><br><small>' + e(c.atributo) + '</small></td><td>' + e(c.bloco) +
+      '</td><td class="num">' + q.length + '</td><td class="num">' + ex + '</td><td>' +
+      q.map(x => '<b class="nw" style="color:' + cor(x.status) + '">' + e(x.dq) + '</b>').join(' &nbsp;') + '</td></tr>';
   }).join('');
   const ordem = { 'ERRO': 0, 'FALHA': 1, 'ALERTA': 2, 'OK': 3, 'N/A': 4, 'NÃO EXECUTADA': 5 };
   const linhas = v.verificacoes.slice().sort((a, b) => ordem[a.status] - ordem[b.status] || b.falhas - a.falhas).map(x => {
     const pct = x.avaliados ? (x.avaliados - x.falhas) / x.avaliados * 100 : 0;
-    const ocorr = x.exemplos.length ? '<table class="inner"><tr><th>Chave</th><th>Encontrado</th><th>Esperado</th></tr>' +
-      x.exemplos.map(o => '<tr><td>' + e(o.chave) + '</td><td>' + e(o.encontrado) + '</td><td>' + e(o.esperado) + '</td></tr>').join('') + '</table>' +
-      (x.falhas > x.exemplos.length ? '<small>… e mais ' + n(x.falhas - x.exemplos.length) + ' registro(s).</small>' : '') : '';
-    return '<tr><td>' + pill(x.status) + '</td><td>' + x.ids.map(e).join(' ') + '</td><td><b>' + e(x.nome) + '</b>' +
-      (x.descricao ? '<br><small>Dicionário: ' + e(x.descricao) + '</small>' : '') + (x.nota ? '<br><small class="nota">' + e(x.nota) + '</small>' : '') + ocorr +
-      '</td><td>' + e(x.entidade) + '</td><td>' + e(x.campo || '—') + '<br><small>' + e(x.atributo) + '</small></td><td>' + e(x.tipo) + '</td><td>' + e(x.prioridade) +
-      '</td><td class="num">' + n(x.avaliados) + '</td><td class="num">' + n(x.falhas) + '</td><td class="num">' + pct.toFixed(1) + '%</td></tr>';
+    const ocorr = x.exemplos.length ? '<br><small><b>Ocorrências</b> (chave · encontrado · esperado):</small>' +
+      x.exemplos.map(o => '<br><small>' + e(o.chave) + ' · ' + e(o.encontrado || '(vazio)') + ' · ' + e(o.esperado) + '</small>').join('') +
+      (x.falhas > x.exemplos.length ? '<br><small>… e mais ' + n(x.falhas - x.exemplos.length) + ' registro(s).</small>' : '') : '';
+    return '<tr>' + celStatus(x.status) + '<td class="nw">' + x.ids.map(e).join('<br>') + '</td><td><b>' + e(x.nome) + '</b>' +
+      (x.descricao ? '<br><small>Dicionário: ' + e(x.descricao) + '</small>' : '') +
+      (x.origem ? '<br><small>Regra: ' + e(x.origem) + (x.regra ? ' — ' + e(x.regra) : '') + '</small>' : '') +
+      (x.nota ? '<br><small class="nota">' + e(x.nota) + '</small>' : '') + ocorr +
+      '</td><td>' + e(x.campo || '—') + '<br><small>' + e(x.atributo) + '</small></td><td>' + e(x.tipo) + '</td><td>' + e(x.prioridade) +
+      '</td><td class="num">' + n(x.avaliados) + '</td><td class="num">' + n(x.falhas) + '</td><td class="num nw">' + pct.toFixed(1) + '%</td></tr>';
   }).join('');
   const ne = v.catalogo.filter(x => x.status === 'NÃO EXECUTADA').sort((a, b) => a.categoria.localeCompare(b.categoria) || a.dq.localeCompare(b.dq));
-  const linhasNe = ne.map(x => '<tr><td>' + e(x.categoria) + '</td><td>' + e(x.dq) + '</td><td>' + e(x.idCampo) + '</td><td>' + e(x.descricao || '(sem descrição)') + '</td><td>' + e(x.motivo) + '</td></tr>').join('');
+  const linhasNe = ne.map(x => '<tr><td>' + e(x.categoria) + '</td><td class="nw">' + e(x.dq) + '</td><td class="nw">' + e(x.idCampo) + '</td><td>' + e(x.descricao || '(sem descrição)') + '</td><td>' + e(x.motivo) + '</td></tr>').join('');
+  const estr = v.estrutura.map(x => '<b style="color:' + (x.ok ? '#1f8a5b' : '#c23b3b') + '">' + (x.ok ? '✓ ' : '✗ ') + e(x.item) + (x.ok ? '' : ': ' + e(x.detalhe)) + '</b>').join('&nbsp;&nbsp;&nbsp;');
   return '<!DOCTYPE html><html><head><meta charset="UTF-8"><style>' +
-    'body{font-family:Arial,Helvetica,sans-serif;font-size:9.5px;color:#1d2433;margin:20px}' +
-    '.hd{background:#004481;color:#fff;padding:12px 14px;margin-bottom:12px} .hd h1{font-size:15px;margin:0 0 3px} .hd div{font-size:10px}' +
-    'h2{font-size:12px;margin:16px 0 6px;color:#004481;border-bottom:1px solid #cbd5e1;padding-bottom:3px}' +
-    'table{border-collapse:collapse;width:100%} th,td{border:1px solid #d6dbe3;padding:3px 5px;vertical-align:top;text-align:left} th{background:#f1f4f8;font-size:8.5px;text-transform:uppercase}' +
-    '.num{text-align:right} small{color:#6b7385} .nota{color:#7a4f00} .kp td{font-size:10.5px} .kp b{font-size:14px}' +
-    '.pill,.chip{display:inline-block;padding:1px 6px;border-radius:8px;font-size:8.5px;font-weight:bold;color:#fff}' +
-    '.OK{background:#1f8a5b}.FALHA{background:#c23b3b}.ALERTA{background:#c27c0e}.NA{background:#8a93a6}.ERRO{background:#000}.NE{background:#fff;color:#5b6b8c;border:1px dashed #5b6b8c}' +
-    'table.inner{margin-top:4px} table.inner td,table.inner th{font-size:8.5px}' +
-    'table.cards{border-collapse:separate;border-spacing:6px 0;margin:0 -6px 8px} td.card{border:1px solid #d6dbe3;border-radius:8px;padding:8px;width:16.6%}' +
-    '.cl{font-size:8px;color:#6b7385;text-transform:uppercase;letter-spacing:.04em} .cv{font-size:19px;font-weight:bold;margin:2px 0} .cs{font-size:8.5px;color:#6b7385}' +
-    'table.bar{border-collapse:collapse;width:100%;height:10px} table.bar td{border:none;padding:0;height:10px;font-size:1px;line-height:1px}' +
-    'table.stack{height:12px;margin:4px 0} table.stack td{height:12px}' +
-    '.leg{font-size:8.5px;color:#6b7385;margin-bottom:6px} .leg span{margin-right:12px} .leg i{display:inline-block;width:8px;height:8px;margin-right:3px;border-radius:2px}' +
-    'td.dimn{width:150px;border:none;padding:4px 6px 4px 0} td.dimb{border:none;padding:4px 0} td.dimp{width:46px;border:none;padding:4px 0 4px 6px}' +
-    '.estr span{display:inline-block;margin:0 4px 4px 0;padding:2px 7px;border-radius:8px;font-size:8.5px;font-weight:bold}' +
-    '.estr .ok{background:#e3f4ec;color:#1f8a5b} .estr .no{background:#fbe5e5;color:#c23b3b}' +
-    '.box{border:1px solid #d6dbe3;border-radius:8px;padding:8px}' +
+    'body{font-family:Arial,Helvetica,sans-serif;font-size:9px;color:#1d2433;margin:18px}' +
+    'h2{font-size:12px;margin:14px 0 6px;color:#004481;border-bottom:1px solid #cbd5e1;padding-bottom:3px}' +
+    'table{border-collapse:collapse;width:100%} th,td{border:1px solid #d6dbe3;padding:3px 5px;vertical-align:top;text-align:left}' +
+    'th{background:#f1f4f8;font-size:8px;text-transform:uppercase} .num{text-align:right} .nw{white-space:nowrap} small{color:#6b7385;font-size:8px} .nota{color:#7a4f00}' +
+    'td.st{width:62px;text-align:center;vertical-align:middle;font-size:8px;white-space:nowrap}' +
+    'table.hd td{border:none;padding:10px 12px;color:#ffffff} .hd1{font-size:15px;font-weight:bold} .hd2{font-size:9.5px}' +
+    'table.cards{border-collapse:separate;border-spacing:5px 0;margin:10px 0 8px} td.card{border:1px solid #d6dbe3;border-radius:8px;padding:7px;width:16.6%}' +
+    '.cl{font-size:7.5px;color:#6b7385;text-transform:uppercase} .cv{font-size:18px;font-weight:bold;margin:2px 0} .cs{font-size:8px;color:#6b7385}' +
+    'table.barra td{border:none;padding:0;height:11px;font-size:1px} .leg{font-size:8.5px;color:#6b7385;margin:4px 0 6px}' +
+    'table.dim{margin:0} table.dim td{border:none;height:9px;font-size:1px;padding:0} table.dim td.dn{width:24%;font-size:9px;padding:3px 6px 3px 0;height:auto} table.dim td.dv{width:10%;font-size:9px;text-align:right;padding:3px 0 3px 6px;height:auto}' +
+    'table.dim{border-bottom:3px solid #ffffff}' +
     '</style></head><body>' +
-    '<div class="hd"><h1>Data Quality · ' + e(v.codReporte) + (v.nomeReporte ? ' — ' + e(v.nomeReporte) : '') + '</h1>' +
-    '<div>Data-base <b>' + e(v.dtBase || '-') + '</b> · XML: ' + e(v.arquivo) + (v.remessa ? ' (remessa ' + e(v.remessa) + ')' : '') +
-    ' · Registro ' + e(meta.id) + ' · ' + e(meta.dataHora) + ' · por ' + e(meta.usuario) + ' · Resultado: <b>' + e(meta.status) + '</b></div></div>' +
-    cartoes + barraDqs +
-    '<div class="estr">' + v.estrutura.map(x => '<span class="' + (x.ok ? 'ok' : 'no') + '">' + (x.ok ? '✓ ' : '✗ ') + e(x.item) + (x.ok ? '' : ': ' + e(x.detalhe)) + '</span>').join('') + '</div>' +
-    '<table><tr><td style="width:42%;border:none;padding:0 8px 0 0;vertical-align:top"><h2>Perímetro avaliado</h2><table>' +
-    v.perimetro.map(p => '<tr><td>' + e(p.rotulo) + '</td><td class="num">' + e(p.valor) + '</td></tr>').join('') +
-    '</table></td><td style="border:none;padding:0;vertical-align:top"><h2>Conformidade por dimensão de qualidade (12 dimensões da Resolução Conjunta nº 18)</h2><div class="box"><table>' + linhasDim + '</table></div></td></tr></table>' +
-    '<h2>Estrutura do arquivo</h2><table><tr><th>Verificação</th><th>Situação</th><th>Detalhe</th></tr>' +
-    v.estrutura.map(x => '<tr><td>' + e(x.item) + '</td><td>' + pill(x.ok ? 'OK' : 'FALHA') + '</td><td>' + e(x.detalhe) + '</td></tr>').join('') + '</table>' +
-    '<h2>Cobertura por campo CDE</h2><table><tr><th>Status</th><th>Campo</th><th>Dado</th><th>Bloco</th><th>DQs</th><th>Executados</th><th>Regras do Dicionário</th></tr>' + linhasCde + '</table>' +
-    '<h2>Resultado por verificação</h2><table><tr><th>Status</th><th>DQs</th><th>Critério</th><th>Entidade</th><th>Campo</th><th>Dimensão</th><th>Prioridade</th><th>Avaliados</th><th>Falhas</th><th>% OK</th></tr>' + linhas + '</table>' +
+    '<table class="hd"><tr><td style="' + fundo('#004481') + '"><div class="hd1">Data Quality · ' + e(v.codReporte) + (v.nomeReporte ? ' — ' + e(v.nomeReporte) : '') + '</div>' +
+    '<div class="hd2">Data-base <b>' + e(v.dtBase || '-') + '</b> · XML: ' + e(v.arquivo) + (v.remessa ? ' (remessa ' + e(v.remessa) + ')' : '') +
+    ' · Registro ' + e(meta.id) + ' · ' + e(meta.dataHora) + ' · por ' + e(meta.usuario) + ' · Resultado: <b>' + e(meta.status) + '</b></div></td></tr></table>' +
+    cartoes + barraDqs + '<div class="leg">' + estr + '</div>' +
+    '<h2>Conformidade por dimensão de qualidade (12 dimensões da Resolução Conjunta nº 18)</h2>' + graficoDim +
+    '<h2>Perímetro avaliado</h2><table>' +
+    v.perimetro.map(p => '<tr><td>' + e(p.rotulo) + '</td><td class="num">' + e(p.valor) + '</td></tr>').join('') + '</table>' +
+    '<h2>Estrutura do arquivo</h2><table><tr><th>Situação</th><th>Verificação</th><th>Detalhe</th></tr>' +
+    v.estrutura.map(x => '<tr>' + celStatus(x.ok ? 'OK' : 'FALHA') + '<td>' + e(x.item) + '</td><td>' + e(x.detalhe) + '</td></tr>').join('') + '</table>' +
+    '<h2>Cobertura por campo CDE</h2><table><tr><th>Status</th><th>Campo</th><th>Dado</th><th>Bloco</th><th>DQs</th><th>Exec.</th><th>Regras do Dicionário</th></tr>' + linhasCde + '</table>' +
+    '<h2>Resultado por verificação</h2><table><tr><th>Status</th><th>DQs</th><th>Critério</th><th>Campo</th><th>Dimensão</th><th>Prioridade</th><th>Avaliados</th><th>Falhas</th><th>% OK</th></tr>' + linhas + '</table>' +
     '<h2>DQs não executados e motivo</h2>' + (linhasNe ? '<table><tr><th>Categoria</th><th>DQ</th><th>Campo</th><th>Regra no Dicionário</th><th>Motivo</th></tr>' + linhasNe + '</table>' : '<small>Todos os DQs de CDE foram executados.</small>') +
     '<p><small>O arquivo foi lido apenas no navegador de quem validou; este relatório contém só o resumo e até ' + VAL_CONFIG.MAX_EXEMPLOS +
     ' ocorrências por verificação, com CPF/CNPJ mascarados. Status: FALHA = prioridade Alta com ocorrências; ALERTA = prioridade Média/Baixa com ocorrências; N/A = nenhum registro aplicável.</small></p>' +
@@ -474,6 +483,48 @@ function apiDDRegistrarValidacao(resumo) {
   } finally {
     lock.releaseLock();
   }
+}
+
+/* =============================== PTAX (BCB) =============================== */
+
+/**
+ * PTAX de fechamento do BCB (compra e venda) no último dia útil da data-base, para as regras com ptax(moeda, 'compra').
+ * Consulta o serviço público Olinda do Banco Central; guarda na RAM do servidor por 6 horas.
+ * @param {string} dtBase AAAA-MM
+ * @return {{data: string, moedas: Object<string, {compra: number, venda: number}>}}
+ */
+function apiDDPtax(dtBase) {
+  ddExigirAcesso_();
+  const db = String(dtBase || '');
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(db)) throw new Error('Data-base inválida para a PTAX: ' + db);
+  const cache = CacheService.getScriptCache(), chave = 'DD_PTAX_' + db;
+  const salvo = cache.get(chave);
+  if (salvo) return JSON.parse(salvo);
+  const ano = Number(db.slice(0, 4)), mes = Number(db.slice(5, 7));
+  const fim = new Date(Date.UTC(ano, mes, 0));
+  const fmt = d => ('0' + (d.getUTCMonth() + 1)).slice(-2) + '-' + ('0' + d.getUTCDate()).slice(-2) + '-' + d.getUTCFullYear();
+  const ini = new Date(Date.UTC(ano, mes - 1, 1));
+  const MOEDAS = ['USD', 'EUR', 'GBP', 'JPY', 'CHF', 'CAD', 'AUD', 'CNY', 'DKK', 'NOK', 'SEK'];
+  const base = 'https://olinda.bcb.gov.br/olinda/servico/PTAX/versao/v1/odata/CotacaoMoedaPeriodo(moeda=@moeda,dataInicial=@dataInicial,dataFinalCotacao=@dataFinalCotacao)';
+  const pedidos = MOEDAS.map(m => ({
+    url: base + '?@moeda=' + encodeURIComponent("'" + m + "'") + '&@dataInicial=' + encodeURIComponent("'" + fmt(ini) + "'") +
+      '&@dataFinalCotacao=' + encodeURIComponent("'" + fmt(fim) + "'") + '&$format=json&$select=cotacaoCompra,cotacaoVenda,dataHoraCotacao,tipoBoletim',
+    muteHttpExceptions: true
+  }));
+  const respostas = UrlFetchApp.fetchAll(pedidos);
+  const res = { data: '', moedas: {}, fonte: 'BCB PTAX (Olinda) — boletim de fechamento' };
+  respostas.forEach((r, i) => {
+    if (r.getResponseCode() !== 200) return;
+    const lista = (JSON.parse(r.getContentText()).value || []).filter(x => x.tipoBoletim === 'Fechamento');
+    if (!lista.length) return;
+    lista.sort((a, b) => String(a.dataHoraCotacao).localeCompare(String(b.dataHoraCotacao)));
+    const ult = lista[lista.length - 1];
+    res.moedas[MOEDAS[i]] = { compra: Number(ult.cotacaoCompra), venda: Number(ult.cotacaoVenda), data: String(ult.dataHoraCotacao).slice(0, 10) };
+    if (MOEDAS[i] === 'USD' || !res.data) res.data = String(ult.dataHoraCotacao).slice(0, 10);
+  });
+  if (!res.moedas.USD) throw new Error('O BCB não devolveu a PTAX de ' + db + ' (data-base futura ou serviço indisponível).');
+  cache.put(chave, JSON.stringify(res), 21600);
+  return res;
 }
 
 /* ===================== REABRIR UMA VALIDAÇÃO REGISTRADA ===================== */
