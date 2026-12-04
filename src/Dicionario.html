@@ -27,6 +27,7 @@
   textarea{min-height:58px;resize:vertical}
   button.pri{background:var(--primary);color:#fff;border:none;border-radius:8px;padding:8px 14px;font-weight:600;cursor:pointer;font-size:12.5px}
   button.sec{background:#fff;color:var(--text);border:1px solid #cbd5e1;border-radius:8px;padding:7px 12px;cursor:pointer;font-size:12.5px}
+  button.sec.ia-off{opacity:.6}
   button.dan{background:#fff;color:var(--danger);border:1px solid #fecaca;border-radius:8px;padding:7px 12px;cursor:pointer;font-size:12.5px;font-weight:600}
   button.dan:hover{background:#fef2f2}
   button:disabled{opacity:.5;cursor:not-allowed}
@@ -2039,7 +2040,10 @@
   }
   function renderBotoesValidar() {
     $('btnValidar').disabled = VAL.rodando || !VAL.arquivo || !$('vRep').value;
-    $('btnGerarIA').disabled = VAL.rodando || ['available', 'downloadable', 'downloading'].indexOf(VAL.iaStatus) === -1;
+    // Sempre clicável: indisponível, o clique explica o motivo (antes ficava apagado sem dizer por quê)
+    $('btnGerarIA').disabled = VAL.rodando;
+    $('btnGerarIA').classList.toggle('ia-off', !iaUsavel());
+    $('btnGerarIA').title = iaUsavel() ? 'Escreve, com o Gemini Nano deste Chrome, as regras dos checks sem regra na base nem padrão do reporte' : (VAL.iaMotivo || 'Gemini Nano indisponível');
     $('btnSalvarRegras').disabled = VAL.rodando || !DD.podeEditar || !VAL.regras.some(it => it.bruta && it.origem !== 'Base');
     $('btnCancelarVal').classList.toggle('hidden', !VAL.rodando);
   }
@@ -2115,6 +2119,74 @@
     if (typeof LanguageModel !== 'undefined') return LanguageModel;
     return (self.ai && self.ai.languageModel) || null;
   }
+  function iaUsavel() { return ['available', 'downloadable', 'downloading', 'janela'].indexOf(VAL.iaStatus) > -1; }
+  function emQuadro() { try { return window.top !== window.self; } catch (e) { return true; } }
+  /*
+   * Janela auxiliar do Gemini Nano. O Apps Script abre esta tela num iframe de outro domínio e o Chrome bloqueia o
+   * Gemini Nano ali (Permissions-Policy language-model). Uma janela aberta pelo clique do usuário é de nível superior
+   * e da mesma origem desta tela: o Gemini roda nela e as respostas voltam para cá. Nada sai do computador.
+   */
+  const IA_JANELA = { w: null };
+  function janelaIA() { try { return IA_JANELA.w && !IA_JANELA.w.closed && IA_JANELA.w.document ? IA_JANELA.w : null; } catch (e) { return null; } }
+  /** Abre (ou reaproveita) a janela. Chamar direto no clique, antes de qualquer await, senão o Chrome bloqueia o pop-up. */
+  function abrirJanelaIA() {
+    let w = janelaIA();
+    if (w) return w;
+    try { w = window.open('', 'dd_gemini_nano', 'width=480,height=320'); } catch (e) { w = null; }
+    if (!w) return null;
+    try {
+      const d = w.document;
+      d.open();
+      d.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>Gemini Nano — Dicionário de Dados</title></head>' +
+        '<body style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#1e293b;margin:18px;line-height:1.45">' +
+        '<h3 style="margin:0 0 8px;color:#004481">✨ Gemini Nano</h3>' +
+        '<div>O Gemini Nano roda nesta janela porque o Google Apps Script não o libera dentro da página. ' +
+        '<b>Mantenha esta janela aberta</b> enquanto o Dicionário gera as regras; ela fecha sozinha no fim. Nenhum dado sai do computador.</div>' +
+        '<div id="st" style="margin:12px 0;color:#475569"></div>' +
+        '<button id="ativar" style="display:none;background:#004481;color:#fff;border:0;border-radius:8px;padding:9px 16px;font-size:14px;cursor:pointer">Ativar o Gemini Nano</button>' +
+        '</body></html>');
+      d.close();
+    } catch (e) { try { w.close(); } catch (x) {} return null; }
+    IA_JANELA.w = w;
+    return w;
+  }
+  function msgJanelaIA(t) { const w = janelaIA(); if (w) { const el = w.document.getElementById('st'); if (el) el.textContent = t; } }
+  function fecharJanelaIA() { const w = janelaIA(); IA_JANELA.w = null; if (w) try { w.close(); } catch (e) {} }
+  /** 1º uso: o Chrome só baixa o modelo com um clique na própria janela onde o Gemini roda. */
+  function ativarNaJanelaIA(w) {
+    return new Promise((ok, erro) => {
+      const bt = w.document.getElementById('ativar');
+      msgJanelaIA('O Chrome precisa baixar o modelo uma única vez (alguns GB). Clique em "Ativar o Gemini Nano" para começar.');
+      bt.style.display = '';
+      try { w.focus(); } catch (e) {}
+      progresso(0, 'Clique em "Ativar o Gemini Nano" na janela auxiliar…');
+      const vigia = setInterval(() => { if (!janelaIA()) { clearInterval(vigia); erro(new Error('a janela do Gemini Nano foi fechada')); } }, 800);
+      bt.onclick = async () => {
+        bt.disabled = true;
+        try {
+          const s = await w.LanguageModel.create({
+            monitor(m) { m.addEventListener('downloadprogress', e => { msgJanelaIA('Baixando o Gemini Nano… ' + Math.round((e.loaded || 0) * 100) + '%'); progresso(e.loaded || 0, 'Baixando o Gemini Nano…'); }); }
+          });
+          if (s && s.destroy) s.destroy();
+          bt.style.display = 'none'; clearInterval(vigia); ok();
+        } catch (e) { bt.disabled = false; msgJanelaIA('Não foi possível ativar: ' + e.message); clearInterval(vigia); erro(e); }
+      };
+    });
+  }
+  /** Por que o Gemini Nano não está disponível nesta página (o Apps Script abre a tela num iframe de outro domínio). */
+  function motivoIA(LM, st) {
+    let quadro = false;
+    try { quadro = window.top !== window.self; } catch (e) { quadro = true; }
+    const fp = document.permissionsPolicy || document.featurePolicy;
+    let bloqueado = false;
+    try { bloqueado = !!(fp && fp.allowsFeature && fp.features && fp.features().indexOf('language-model') > -1 && !fp.allowsFeature('language-model')); } catch (e) { bloqueado = false; }
+    if (bloqueado || (!LM && quadro)) return 'O Chrome só libera o Gemini Nano (Prompt API) na janela principal ou em quadros autorizados. ' +
+      'O Google Apps Script abre esta tela dentro de um quadro (iframe) de outro domínio, sem essa autorização, e isso não pode ser mudado pelo app. ' +
+      'Os checks continuam com a regra da base, a regra padrão do reporte (o 3040 já traz as do CONTRATOS_EM_SER e da PTAX) ou a regra automática; ' +
+      'uma regra também pode ser escrita à mão clicando no check.';
+    if (!LM) return 'Este navegador não tem a Prompt API do Gemini Nano (Chrome 138 ou superior no computador, com o modelo instalado).';
+    return 'O Chrome informou que o Gemini Nano está indisponível neste computador (' + st + '): requer espaço em disco, memória e GPU mínimos.';
+  }
   async function verificarIA() {
     const LM = apiIA();
     let st = 'unavailable';
@@ -2125,12 +2197,15 @@
         st = c.available === 'readily' ? 'available' : c.available === 'after-download' ? 'downloadable' : 'unavailable';
       }
     } catch (e) { st = 'unavailable'; }
+    if (['available', 'downloadable', 'downloading'].indexOf(st) === -1 && emQuadro()) st = 'janela';
     VAL.iaStatus = st;
+    VAL.iaMotivo = iaUsavel() ? '' : motivoIA(LM, st);
     $('vIAStatus').innerText = ({
       available: 'Gemini Nano disponível neste Chrome.',
       downloadable: 'Gemini Nano disponível: o Chrome baixa o modelo no primeiro uso.',
-      downloading: 'O Chrome está baixando o Gemini Nano…'
-    })[st] || 'Gemini Nano indisponível neste navegador: checks sem regra na base nem regra padrão usam a regra automática.';
+      downloading: 'O Chrome está baixando o Gemini Nano…',
+      janela: 'Gemini Nano: o Apps Script não o libera dentro da página, então ele roda numa janela auxiliar que abre ao clicar em "Gerar regras" (permita pop-ups para este site).'
+    })[st] || 'Gemini Nano indisponível nesta página (clique no botão para ver o motivo): checks sem regra na base nem regra padrão usam a regra automática.';
     renderBotoesValidar();
   }
   const IA_SISTEMA = 'Você converte data quality checks de arquivos regulatórios XML do Banco Central em regras executáveis.\n' +
@@ -2166,15 +2241,28 @@
     return JSON.parse(s.slice(i, f + 1));
   }
   async function gerarRegrasIA() {
-    const LM = apiIA();
-    if (!LM || VAL.rodando) return;
+    if (VAL.rodando) return;
+    if (!iaUsavel()) return alert('Gemini Nano indisponível: ' + (VAL.iaMotivo || motivoIA(apiIA(), VAL.iaStatus)));
     const cod = $('vRep').value;
     const alvos = VAL.regras.filter(it => it.origem !== 'Base' && it.origem !== 'Padrão do reporte' && it.atributo && it.categoria !== 'Arquivo de apoio ausente' &&
       !(VAL.regrasIA[it.k.id] && VAL.regrasIA[it.k.id].descricao === it.k.descricao));
     if (!alvos.length) return toast('Todos os checks de CDE com atributo já têm regra da base, padrão do reporte ou do Gemini Nano.');
+    let LM = VAL.iaStatus === 'janela' ? null : apiIA(), jan = null;
+    if (!LM) {
+      jan = abrirJanelaIA();
+      if (!jan) return alert('O Chrome bloqueou a janela auxiliar do Gemini Nano. Permita pop-ups para este site (ícone à direita da barra de endereço) e clique de novo em "Gerar regras".');
+      LM = jan.LanguageModel || null;
+    }
     VAL.rodando = true; VAL.cancelar = false; mostrarProgresso(true);
     let sessao = null, feitas = 0, ok = 0;
     try {
+      if (jan) {
+        let st = 'unavailable';
+        try { st = LM ? await LM.availability() : 'unavailable'; } catch (e) { st = 'unavailable'; }
+        if (st === 'unavailable') throw new Error('o Chrome informou que o Gemini Nano está indisponível neste computador (requer Chrome 138+, espaço em disco, memória e GPU mínimos).');
+        if (st !== 'available') await ativarNaJanelaIA(jan);
+        msgJanelaIA('Gerando as regras… mantenha esta janela aberta.');
+      }
       if (!APOIO.carregado) await new Promise(r => carregarCatalogoApoio(r));
       // Dados dos arquivos de apoio (memória do navegador ou servidor) para mostrar exemplos ao Gemini
       const dadosApoio = {};
@@ -2211,6 +2299,7 @@
           VALX.normalizar(o);
           VAL.regrasIA[it.k.id] = { descricao: it.k.descricao, regra: o };
           ok++;
+          if (jan) msgJanelaIA(`Gerando as regras… ${ok} de ${alvos.length}. Mantenha esta janela aberta.`);
         } catch (e) { /* resposta inválida: o check continua com a regra automática */ }
         feitas++;
       }
@@ -2219,7 +2308,8 @@
     } catch (e) {
       alert('Não foi possível usar o Gemini Nano: ' + e.message);
     } finally {
-      if (sessao && sessao.destroy) sessao.destroy();
+      if (sessao && sessao.destroy) try { sessao.destroy(); } catch (e) {}
+      if (jan) fecharJanelaIA();
       VAL.rodando = false; mostrarProgresso(false); renderRegras(); verificarIA();
     }
   }
