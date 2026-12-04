@@ -150,7 +150,9 @@ class SheetRepo {
       // PASSO 2: Grava na Planilha Google (Persistência Física)
       const ss = SheetRepo.obterPlanilha();
       const sheet = ss.getSheetByName(nomeAba);
-      const linhaPlanilha = cabecalhos.map(col => registroLimpo[col]);
+      // Colunas pelo NOME no cabeçalho da aba (nunca pela posição): a ordem na planilha pode ter mudado
+      const cabPlan = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(c => String(c).trim());
+      const linhaPlanilha = cabPlan.map(col => registroLimpo[col] !== undefined ? registroLimpo[col] : '');
       sheet.appendRow(linhaPlanilha);
       SpreadsheetApp.flush();
 

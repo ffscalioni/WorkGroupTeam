@@ -218,11 +218,13 @@ function ddInicializar_() {
     }
     seed = seed || ddLerSeed_();
     exc = exc || ddLerExcluidos_();
+    // Colunas pelo NOME do cabeçalho que está na aba (a aba pode existir com outra ordem de colunas)
+    const cabPlan = sheet.getLastColumn() ? sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(c => String(c).trim()) : cab;
     const linhas = (seed[par[1]] || []).filter(o => !ddFoiExcluido_(nomeAba, o, exc))
-      .map(o => cab.map(c => (o[c] === undefined || o[c] === null) ? '' : String(o[c])));
+      .map(o => cabPlan.map(c => (o[c] === undefined || o[c] === null) ? '' : String(o[c])));
     if (linhas.length) {
-      // Formato texto evita que códigos como "2061" ou "DD-001" sejam convertidos pelo Sheets
-      ddFormatoTexto_(sheet.getRange(2, 1, linhas.length, cab.length)).setValues(linhas);
+      // Texto protegido evita que códigos como "2061" ou "DD-001" sejam convertidos pelo Sheets
+      ddFormatoTexto_(sheet.getRange(2, 1, linhas.length, cabPlan.length)).setValues(linhas);
       carregou = true;
     }
   });
@@ -235,20 +237,29 @@ function ddInicializar_() {
 }
 
 /**
- * Formato texto nas células antes de gravar (evita que o Sheets converta códigos como "0502" ou "DD-001").
- * Aba convertida em tabela do Sheets tem colunas com tipo, que não aceitam formato: nesse caso grava sem ele.
+ * Grava textos sem o Sheets convertê-los (códigos como "0502", datas como "2026-11", TRUE/FALSE, fórmulas).
+ * Uso: ddFormatoTexto_(range).setValues(matriz)
  */
 function ddFormatoTexto_(range) {
-  try { range.setNumberFormat('@'); } catch (e) { /* coluna com tipo (tabela do Sheets) */ }
-  return range;
+  // Não muda o formato das células: coluna com tipo (tabela do Sheets) recusa setNumberFormat, e o erro só
+  // aparece no fim da execução (o Apps Script aplica as alterações em lote), fora de qualquer try/catch.
+  // O texto que o Sheets converteria vai com o apóstrofo inicial, que ele guarda como "texto" e não devolve na leitura.
+  return { setValues: matriz => range.setValues(matriz.map(linha => linha.map(ddTextoSeguro_))) };
+}
+
+/** "0502", "2026-11", TRUE, "=x"... viriam convertidos pelo Sheets: vão com apóstrofo. */
+function ddTextoSeguro_(v) {
+  if (typeof v !== 'string' || v === '') return v;
+  return /^[=+\-@']|^\s*\d|^\s*[.,]\d|^(true|false|verdadeiro|falso)$/i.test(v) ? "'" + v : v;
 }
 
 function ddLerAba_(ss, nomeAba) {
   const sheet = ss.getSheetByName(nomeAba);
   if (!sheet || sheet.getLastRow() <= 1) return [];
   const valores = sheet.getDataRange().getValues();
-  const cab = valores[0];
-  return valores.slice(1).filter(l => String(l[0]) !== '').map(l => {
+  const cab = valores[0].map(c => String(c).trim());
+  // Linha vazia (inclusive as linhas em branco no fim de uma tabela do Sheets) fica de fora
+  return valores.slice(1).filter(l => l.some(x => String(x).trim() !== '')).map(l => {
     const o = {};
     cab.forEach((c, i) => { o[c] = l[i] instanceof Date ? Utilities.formatDate(l[i], APP_CONFIG.TIMEZONE, 'yyyy-MM-dd') : String(l[i]); });
     return o;
@@ -312,6 +323,9 @@ function aoEditarDicionarioManualmente(e) {
  * 1º Atualiza o Cache de Memória do Servidor (CacheService).
  * 2º Grava a linha na Planilha Google (Sheets).
  * Só grava colunas conhecidas. Na edição, coluna que não veio no registro mantém o valor atual.
+ * As colunas são localizadas pelo NOME no cabeçalho da aba (não pela posição): a aba pode ter virado
+ * tabela do Sheets, com colunas reordenadas ou colunas extras, que ficam como estão.
+ * Se a planilha recusar a gravação, a RAM volta a ser lida da planilha (tela e planilha não divergem).
  */
 function ddGravar_(nomeAba, registro) {
   const lock = LockService.getScriptLock();
@@ -319,15 +333,23 @@ function ddGravar_(nomeAba, registro) {
   try {
     const ss = ddInicializar_();
     const sheet = ss.getSheetByName(nomeAba);
-    const cab = DD_CONFIG.HEADERS[nomeAba];
+    const conhecidas = DD_CONFIG.HEADERS[nomeAba];
     const chave = DD_CONFIG.CHAVES[nomeAba];
-    const ids = sheet.getLastRow() > 1 ? sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).getValues().map(r => String(r[0])) : [];
+    const cabPlan = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(c => String(c).trim());
+    const iChave = Math.max(0, cabPlan.indexOf(chave));
+    const ids = sheet.getLastRow() > 1 ? sheet.getRange(2, iChave + 1, sheet.getLastRow() - 1, 1).getValues().map(r => String(r[0])) : [];
     const idx = ids.indexOf(String(registro[chave]));
-    const numLinha = idx > -1 ? idx + 2 : sheet.getLastRow() + 1;
-    const atual = idx > -1 ? sheet.getRange(numLinha, 1, 1, cab.length).getValues()[0] : [];
-    const linha = cab.map((c, i) => registro[c] === undefined && idx > -1 ? String(atual[i]) : texto_(registro[c], 2000));
+    // Registro novo ocupa a primeira linha vazia (tabela do Sheets mantém linhas em branco no fim) ou vai para o fim
+    const vazia = idx === -1 ? ids.indexOf('') : -1;
+    const numLinha = idx > -1 ? idx + 2 : vazia > -1 ? vazia + 2 : sheet.getLastRow() + 1;
+    const atual = idx > -1 ? sheet.getRange(numLinha, 1, 1, cabPlan.length).getValues()[0] : [];
+    const txt = v => v instanceof Date ? Utilities.formatDate(v, APP_CONFIG.TIMEZONE, 'yyyy-MM-dd') : String(v === undefined || v === null ? '' : v);
+    const linha = cabPlan.map((c, i) => {
+      if (conhecidas.indexOf(c) === -1) return idx > -1 ? atual[i] : ''; // coluna extra da planilha: mantém
+      return registro[c] === undefined && idx > -1 ? txt(atual[i]) : texto_(registro[c], 2000);
+    });
     const salvo = {};
-    cab.forEach((c, i) => { salvo[c] = linha[i]; });
+    conhecidas.forEach(c => { const i = cabPlan.indexOf(c); salvo[c] = i > -1 ? txt(linha[i]) : texto_(registro[c], 2000); });
     if (idx === -1) ddDesmarcarExcluido_(nomeAba, salvo[chave]);
 
     // PASSO 1: Cache de Memória do Servidor (RAM)
@@ -337,8 +359,14 @@ function ddGravar_(nomeAba, registro) {
     const versao = CacheManager.salvarEntidadePaginada(nomeAba, lista, DD_CONFIG.VERSION_KEY);
 
     // PASSO 2: Planilha Google (Persistência Física)
-    ddFormatoTexto_(sheet.getRange(numLinha, 1, 1, cab.length)).setValues([linha]);
-    SpreadsheetApp.flush();
+    try {
+      ddFormatoTexto_(sheet.getRange(numLinha, 1, 1, cabPlan.length)).setValues([linha]);
+      SpreadsheetApp.flush();
+    } catch (e) {
+      // A RAM já tinha a mudança: volta ao que está na planilha antes de devolver o erro
+      CacheManager.salvarEntidadePaginada(nomeAba, ddLerAba_(ss, nomeAba), DD_CONFIG.VERSION_KEY);
+      throw new Error('A planilha recusou a gravação em ' + nomeAba + ': ' + e.message);
+    }
     return { ok: true, registro: salvo, versaoCache: versao };
   } finally {
     lock.releaseLock();
@@ -419,7 +447,7 @@ function ddExcluirVarios_(filtros, diretos) {
       if (!sheet || sheet.getLastRow() <= 1) return;
       const valores = sheet.getDataRange().getValues();
       const iChave = valores[0].map(String).indexOf(DD_CONFIG.CHAVES[nomeAba]);
-      const manter = valores.slice(1).filter(l => String(l[0]) !== '' && !codigos[nomeAba][String(l[iChave])]);
+      const manter = valores.slice(1).filter(l => l.some(x => String(x).trim() !== '') && !codigos[nomeAba][String(l[iChave])]);
       if (manter.length === valores.length - 1) return;
       sheet.getRange(2, 1, valores.length - 1, valores[0].length).clearContent();
       if (manter.length) ddFormatoTexto_(sheet.getRange(2, 1, manter.length, valores[0].length)).setValues(manter);
