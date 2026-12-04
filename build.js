@@ -28,6 +28,7 @@ const ORDEM_ARQUIVOS_GS = [
   'ValidacaoArquivo.gs',
   'AcessoDicionario.gs',
   'EnviosRegulatorios.gs',
+  'ArquivosApoio.gs',
   'Main.gs'
 ];
 

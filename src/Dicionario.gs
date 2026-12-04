@@ -294,7 +294,7 @@ function ddAquecerCache_() {
 
 /** Abas fora de DD_CONFIG.SHEETS que também ficam na RAM: acesso e envios. */
 function ddAbasExtras_() {
-  return [DD_ACESSO.USUARIOS, DD_ACESSO.ACESSOS, DD_ACESSO.SOLICITACOES, DD_ACESSO.CONFIG, DD_ENVIOS.SHEET];
+  return [DD_ACESSO.USUARIOS, DD_ACESSO.ACESSOS, DD_ACESSO.SOLICITACOES, DD_ACESSO.CONFIG, DD_ENVIOS.SHEET, DD_APOIO.SHEET];
 }
 
 function ddAquecerAbasExtras_(ss, somente) {

@@ -243,6 +243,7 @@
       <summary>Regras executáveis do reporte (<span id="vNRegras">0</span>)</summary>
       <div class="vnota">Só entram os data quality checks de campos <b>CDE</b>. Ordem usada em cada check: <b>regra salva na base</b> › <b>regra padrão do reporte</b> › <b>Gemini Nano do Chrome</b> (interpreta o texto do check) › <b>automática pelo texto do check</b>.
         Clique numa linha para ver ou editar a regra. <span id="vIAStatus"></span></div>
+      <div class="vnota" id="vApoios"></div>
       <div class="filtros">
         <button class="sec" id="btnGerarIA" disabled>✨ Gerar regras com Gemini Nano</button>
         <button class="sec" id="btnSalvarRegras">💾 Salvar regras na base</button>
@@ -285,6 +286,7 @@
     <div class="subabas">
       <button class="on" data-sub="usuarios">Usuários</button>
       <button data-sub="solicitacoes">Solicitações <span class="bdg b-dan hidden" id="nSolPend2"></span></button>
+      <button data-sub="apoio">Arquivos de apoio</button>
       <button data-sub="geral">Geral</button>
     </div>
     <div id="cfg-usuarios">
@@ -307,6 +309,7 @@
       <div class="filtros"><div class="f"><label>Situação</label><select id="sSit"><option value="Pendente">Pendentes</option><option value="">Todas</option><option>Aprovada</option><option>Recusada</option></select></div></div>
       <div id="listaSolicitacoes"></div>
     </div>
+    <div id="cfg-apoio" class="hidden"></div>
     <div id="cfg-geral" class="hidden"></div>
   </div>
 </main>
@@ -319,6 +322,7 @@
 <div class="modal hidden" id="mdRegra"><div class="modal-box"><div class="modal-top"><button type="button" data-fechar="mdRegra" title="Fechar (Esc)">✕</button></div><div class="det" id="detRegra"></div></div></div>
 <div class="modal hidden" id="mdEnvio"><div class="modal-box"><div class="modal-top"><button type="button" data-fechar="mdEnvio" title="Fechar (Esc)">✕</button></div><div class="det" id="detEnvio"></div></div></div>
 <div class="modal hidden" id="mdRegEnvio"><div class="modal-box" style="width:min(760px,100%)"><div class="modal-top"><button type="button" data-fechar="mdRegEnvio" title="Fechar (Esc)">✕</button></div><div class="det" id="detRegEnvio"></div></div></div>
+<div class="modal hidden" id="mdApoio"><div class="modal-box" style="width:min(1000px,100%)"><div class="modal-top"><button type="button" data-fechar="mdApoio" title="Fechar (Esc)">✕</button></div><div class="det" id="detApoio"></div></div></div>
 <div class="modal hidden" id="mdDq"><div class="modal-box"><div class="modal-top"><button type="button" data-fechar="mdDq" title="Fechar (Esc)">✕</button></div><div class="det" id="detDq"></div></div></div>
 <div class="modal hidden" id="mdIssue"><div class="modal-box"><div class="modal-top"><button type="button" data-fechar="mdIssue" title="Fechar (Esc)">✕</button></div><div class="det" id="detIssue"></div></div></div>
 <div id="toast"></div>
@@ -403,7 +407,7 @@
     // Link do e-mail de solicitação (?config=solicitacoes) abre direto as Configurações
     if (TEM_SERVIDOR && DD.podeConfigurar && !aplicarEstado._url && google.script.url) {
       aplicarEstado._url = true;
-      google.script.url.getLocation(loc => { const c = loc && loc.parameter && loc.parameter.config; if (c) abrirConfig(['usuarios', 'solicitacoes', 'geral'].indexOf(c) > -1 ? c : 'usuarios'); });
+      google.script.url.getLocation(loc => { const c = loc && loc.parameter && loc.parameter.config; if (c) abrirConfig(['usuarios', 'solicitacoes', 'apoio', 'geral'].indexOf(c) > -1 ? c : 'usuarios'); });
     }
   }
   /** @param {*} [arg2] segundo argumento, só para endpoints que recebem dois (ex.: apiDDSalvarRegraCheck) */
@@ -1120,8 +1124,68 @@
       abs: (c, x) => { const n = num(x); return n === null ? null : Math.abs(n); },
       round: (c, x, d) => { const n = num(x); if (n === null) return null; const f = Math.pow(10, Number(d) || 0); return Math.round((n + (n >= 0 ? 1e-9 : -1e-9)) * f) / f; },
       min: (c, a, b) => { const x = num(a), y = num(b); return x === null ? y : y === null ? x : Math.min(x, y); },
-      max: (c, a, b) => { const x = num(a), y = num(b); return x === null ? y : y === null ? x : Math.max(x, y); }
+      max: (c, a, b) => { const x = num(a), y = num(b); return x === null ? y : y === null ? x : Math.max(x, y); },
+      // Arquivos de apoio (Configurações › Arquivos de apoio): só as linhas da data-base do XML validado
+      apoio: (c, tag, col, valor, ret) => { const t = c.apoio(tag), l = linhasApoio(t, col, valor)[0]; return l ? l[colApoio(t, ret === undefined ? col : ret)] : null; },
+      existeApoio: (c, tag, col, valor) => linhasApoio(c.apoio(tag), col, valor).length > 0,
+      somaApoio: (c, tag, colSoma, col, valor) => {
+        const t = c.apoio(tag), i = colApoio(t, colSoma);
+        return (col === undefined ? t.linhas : linhasApoio(t, col, valor)).reduce((s, l) => s + (numApoio(l[i]) || 0), 0);
+      },
+      contaApoio: (c, tag, col, valor) => { const t = c.apoio(tag); return col === undefined ? t.linhas.length : linhasApoio(t, col, valor).length; },
+      valoresApoio: (c, tag, colRet, col, valor) => { const t = c.apoio(tag), i = colApoio(t, colRet); return (col === undefined ? t.linhas : linhasApoio(t, col, valor)).map(l => l[i]); }
     };
+    /* ----- apoio: colunas pelo nome (sem diferenciar maiúsculas), índice por coluna, números em formato brasileiro ----- */
+    function colApoio(t, nome) {
+      const i = t.idxCol[String(nome === undefined ? '' : nome).trim().toLowerCase()];
+      if (i === undefined) throw new Error(`a coluna "${nome}" não existe no arquivo de apoio ${t.etiqueta} (colunas: ${t.colunas.slice(0, 15).join(', ')}${t.colunas.length > 15 ? '…' : ''})`);
+      return i;
+    }
+    function chaveApoio(v) {
+      const s = texto(v).trim();
+      const n = numApoio(s);
+      return n !== null && /^-?[\d.,]+$/.test(s) ? 'n:' + n : 's:' + s.toUpperCase();
+    }
+    function numApoio(v) {
+      if (typeof v === 'number') return isFinite(v) ? v : null;
+      let s = texto(v).trim();
+      if (!s) return null;
+      if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(s) || /^-?\d+,\d+$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
+      const n = Number(s);
+      return isFinite(n) ? n : null;
+    }
+    function linhasApoio(t, col, valor) {
+      const i = colApoio(t, col);
+      if (!t.indices[i]) {
+        const m = new Map();
+        t.linhas.forEach(l => { const k = chaveApoio(l[i]); if (!m.has(k)) m.set(k, []); m.get(k).push(l); });
+        t.indices[i] = m;
+      }
+      return t.indices[i].get(chaveApoio(valor)) || [];
+    }
+    /** Período de uma célula do arquivo de apoio em AAAA-MM ou AAAA-MM-DD ('' se não reconhecer). */
+    function periodoApoio(v) {
+      if (v === null || v === undefined) return '';
+      if (typeof v === 'number' || /^\d+(\.\d+)?$/.test(String(v).trim())) {
+        const n = Number(v), s = String(v).trim();
+        if (/^\d{6}$/.test(s) && Number(s.slice(4)) >= 1 && Number(s.slice(4)) <= 12) return s.slice(0, 4) + '-' + s.slice(4);
+        if (/^\d{8}$/.test(s)) return s.slice(0, 4) + '-' + s.slice(4, 6) + '-' + s.slice(6);
+        if (n > 20000 && n < 80000) return new Date(Date.UTC(1899, 11, 30) + Math.floor(n) * 86400000).toISOString().slice(0, 10); // data serial do Excel
+        return '';
+      }
+      const s = String(v).trim();
+      let m;
+      if ((m = /^(\d{4})[-\/](\d{1,2})(?:[-\/](\d{1,2}))?/.exec(s))) return m[1] + '-' + m[2].padStart(2, '0') + (m[3] ? '-' + m[3].padStart(2, '0') : '');
+      if ((m = /^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/.exec(s))) return m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0');
+      if ((m = /^(\d{1,2})[\/.-](\d{4})$/.exec(s))) return m[2] + '-' + m[1].padStart(2, '0');
+      return '';
+    }
+    /** A linha do apoio é da data-base? Data-base mensal casa com qualquer dia do mês; diária, com o dia (ou o mês, se o apoio for mensal). */
+    function periodoCasa(p, dataBase) {
+      if (!p || !dataBase) return false;
+      if (dataBase.length === 7) return p.slice(0, 7) === dataBase;
+      return p.length === 10 ? p === dataBase : p === dataBase.slice(0, 7);
+    }
 
     /* ---------- expressões: leitura (sem eval) ---------- */
     function tokenizar(s) {
@@ -1388,7 +1452,21 @@
       });
       const perimetro = (opcoes.perimetro || []).map(x => Object.assign({ valor: 0 }, x));
       let raiz = null;
-      function ctxDe(no) { return { no, raiz, vars, anexos: opcoes.anexos || {} }; }
+      // Arquivos de apoio: na 1ª consulta de cada etiqueta, ficam só as linhas da data-base do XML (DtBase da raiz)
+      const apoioFiltrado = {};
+      function obterApoio(tag) {
+        const k = String(tag === undefined ? '' : tag).trim().toUpperCase();
+        if (apoioFiltrado[k]) return apoioFiltrado[k];
+        const ds = (opcoes.apoio || {})[k];
+        if (!ds) throw new Error(`arquivo de apoio "${k}" não existe ou não foi carregado (Configurações › Arquivos de apoio)`);
+        const ip = ds.colunaPeriodo ? ds.colunas.indexOf(ds.colunaPeriodo) : -1, db = vars.dtBase || '';
+        const linhas = ip < 0 || !db ? ds.linhas : ds.linhas.filter(l => periodoCasa(periodoApoio(l[ip]), db));
+        if (ip > -1 && db && !linhas.length) throw new Error(`o arquivo de apoio ${k} não tem dados da data-base ${db}`);
+        const idxCol = {};
+        ds.colunas.forEach((c, i) => { idxCol[String(c).trim().toLowerCase()] = i; });
+        return (apoioFiltrado[k] = { etiqueta: k, colunas: ds.colunas, idxCol, linhas, indices: {} });
+      }
+      function ctxDe(no) { return { no, raiz, vars, anexos: opcoes.anexos || {}, apoio: obterApoio }; }
       function falhar(it, c) {
         const { v, p } = it;
         v.falhas++;
@@ -1538,7 +1616,7 @@
       };
     }
 
-    return { mascarar, dataValida, ultimoDia, texto, compilar, rodar, normalizar, descrever, descreverV1, v1ParaV2, criarExecucao, criarLeitor, FUNCS: Object.keys(FUNCS) };
+    return { mascarar, dataValida, ultimoDia, texto, compilar, rodar, normalizar, descrever, descreverV1, v1ParaV2, criarExecucao, criarLeitor, periodoApoio, periodoCasa, FUNCS: Object.keys(FUNCS) };
   })();
   /*VAL_MOTOR_FIM*/
 
@@ -1928,7 +2006,13 @@
     'Check "Domínios: 01, 02, 03" (escopo Gar, atributo SitGar) → {"v":2,"nome":"SitGar no domínio","escopo":"Gar","teste":"SitGar in [\'01\', \'02\', \'03\']","encontrado":"SitGar","esperado":"01, 02 ou 03"}\n' +
     'Check "Obrigatório apenas para Tp=4, até 40 caracteres" (escopo Cli, atributo NomeCli) → {"v":2,"nome":"Nome para Tp=4","escopo":"Cli","filtro":"Tp == \'4\'","teste":"preenchido(NomeCli) && len(NomeCli) <= 40","encontrado":"NomeCli","esperado":"1–40 posições"}\n' +
     'Check "Data de vencimento ≥ data de contratação" (escopo Op, atributo DtVencOp) → {"v":2,"nome":"Vencimento ≥ contratação","escopo":"Op","teste":"DtVencOp >= DtContr","encontrado":"DtVencOp","esperado":"≥ DtContr"}\n' +
-    'Check "Recon com a conta do balancete" → {"v":2,"manual":true,"categoria":"Fonte externa","motivo":"Requer o balancete COSIF"}';
+    'Check "Recon com a conta do balancete" (sem arquivo de apoio COSIF na lista) → {"v":2,"manual":true,"categoria":"Fonte externa","motivo":"Requer o balancete COSIF"}\n' +
+    'ARQUIVOS DE APOIO: quando o check citar um arquivo da lista "Arquivos de apoio" (pela etiqueta ou pelo nome), compare com ele usando ' +
+    "apoio('ETIQUETA','colunaChave',valorDoXml,'colunaRetorno') (1º valor encontrado), existeApoio('ETIQUETA','coluna',valor), " +
+    "somaApoio('ETIQUETA','colunaSoma','colunaFiltro',valor) e contaApoio('ETIQUETA','colunaFiltro',valor). Use só etiquetas e colunas da lista; " +
+    'o período (data-base) já é filtrado. Somas de dois arquivos: some as duas funções. Exemplos:\n' +
+    "Check \"VlrContBr deve ser igual ao saldo do contrato no arquivo SALDOS\" (escopo Op) → {\"v\":2,\"nome\":\"VlrContBr = saldo em SALDOS\",\"escopo\":\"Op\",\"teste\":\"abs(num(ContInstFinRes4966.VlrContBr) - num(apoio('SALDOS', 'contrato', Contrt, 'saldo'))) <= 0.01\",\"encontrado\":\"ContInstFinRes4966.VlrContBr\",\"esperado\":\"=apoio('SALDOS', 'contrato', Contrt, 'saldo')\"}\n" +
+    "Check \"O cliente deve existir no CADASTRO\" (escopo Cli) → {\"v\":2,\"nome\":\"Cliente no CADASTRO\",\"escopo\":\"Cli\",\"teste\":\"existeApoio('CADASTRO', 'cnpj', Cd)\",\"encontrado\":\"Cd\",\"esperado\":\"existir em CADASTRO\"}";
   function extrairJson(t) {
     const s = String(t || '').replace(/`{3}(?:json)?/g, '');
     const i = s.search(/[\[{]/), f = Math.max(s.lastIndexOf('}'), s.lastIndexOf(']'));
@@ -1945,6 +2029,7 @@
     VAL.rodando = true; VAL.cancelar = false; mostrarProgresso(true);
     let sessao = null, feitas = 0, ok = 0;
     try {
+      if (!APOIO.carregado) await new Promise(r => carregarCatalogoApoio(r));
       progresso(0, 'Preparando o Gemini Nano…');
       try {
         sessao = await LM.create({
@@ -1960,7 +2045,8 @@
         try {
           const s = sessao.clone ? await sessao.clone() : sessao;
           const resp = await s.prompt(`Escopo: ${escopo}\nAtributo: ${it.atributo}\nOutros atributos do mesmo bloco: ${irmaos || '-'}\n` +
-            `Campo: ${it.c ? it.c.dado : ''}\nDimensão: ${it.k.tipo || '-'}\nCheck: ${it.k.descricao}`);
+            `Campo: ${it.c ? it.c.dado : ''}\nDimensão: ${it.k.tipo || '-'}\n` +
+            `Arquivos de apoio: ${APOIO.catalogo.length ? '\n' + resumoApoios(1500) : 'nenhum'}\nCheck: ${it.k.descricao}`);
           if (s !== sessao && s.destroy) s.destroy();
           const r = extrairJson(resp);
           const o = Array.isArray(r) ? r[0] : r;
@@ -2086,9 +2172,19 @@
     if (!arq || !cod || VAL.rodando) return;
     const itens = montarRegras(cod);
     const verifs = montarVerificacoes(itens);
-    const exec = VALX.criarExecucao(verifs, { anexos: VAL_ANEXOS[cod] || {}, arquivo: arq.name, perimetro: VAL_PERIMETRO[cod] || [] });
-    const leitor = VALX.criarLeitor(exec);
     VAL.rodando = true; VAL.cancelar = false; VAL.resultado = null; VAL._encoding = ''; VAL._resto = ''; renderResultado(); mostrarProgresso(true);
+    // Arquivos de apoio citados nas regras: carregados antes (IndexedDB deste navegador ou servidor).
+    // Sem o arquivo, as regras que o usam terminam como ERRO com o motivo.
+    const apoio = {};
+    for (const tag of etiquetasUsadas(verifs)) {
+      try {
+        if (!APOIO.carregado) await new Promise(r => carregarCatalogoApoio(r));
+        progresso(0, `Carregando o arquivo de apoio ${tag}…`);
+        apoio[tag] = await carregarApoio(tag, f => progresso(f, `Carregando o arquivo de apoio ${tag}… ${Math.round(f * 100)}%`));
+      } catch (e) { console.warn('Arquivo de apoio ' + tag + ': ' + e.message); }
+    }
+    const exec = VALX.criarExecucao(verifs, { anexos: VAL_ANEXOS[cod] || {}, arquivo: arq.name, perimetro: VAL_PERIMETRO[cod] || [], apoio });
+    const leitor = VALX.criarLeitor(exec);
     const inicio = Date.now();
     try {
       if (!arq.size) throw new Error('O arquivo está vazio.');
@@ -2577,7 +2673,7 @@
   function trocarSubConfig(sub) {
     CFG.sub = sub;
     document.querySelectorAll('.subabas button').forEach(b => b.classList.toggle('on', b.getAttribute('data-sub') === sub));
-    ['usuarios', 'solicitacoes', 'geral'].forEach(s => $('cfg-' + s).classList.toggle('hidden', s !== sub));
+    ['usuarios', 'solicitacoes', 'apoio', 'geral'].forEach(s => $('cfg-' + s).classList.toggle('hidden', s !== sub));
     renderConfig();
   }
   function carregarConfig() {
@@ -2624,6 +2720,7 @@
     if (CFG.sub === 'usuarios') renderUsuarios();
     if (CFG.sub === 'solicitacoes') renderSolicitacoes();
     if (CFG.sub === 'geral') renderGeral();
+    if (CFG.sub === 'apoio') { renderApoios(); if (!APOIO.carregado) carregarCatalogoApoio(renderApoios); }
   }
   function renderUsuarios() {
     const d = CFG.dados, q = $('uBusca').value.toLowerCase(), fp = $('uPerfil').value, fa = $('uArea').value;
@@ -2891,6 +2988,427 @@
     if (DD.urlApp) $('lnkPedirWorkgroup').href = DD.urlApp + '?modulo=workgroup';
   }
 
+  /* ---------- ARQUIVOS DE APOIO (Configurações) ----------
+     Arquivos de referência que as regras consultam por etiqueta: apoio('COSIF', 'conta', Conta, 'saldo').
+     O arquivo original é lido aqui no navegador (txt/csv, json, xml, Excel), normalizado em
+     { colunas, colunaPeriodo, linhas } e enviado compactado (gzip) para o Drive. Cada versão fica
+     guardada neste navegador (IndexedDB) e só é baixada de novo quando muda. */
+  const APOIO = { catalogo: [], carregado: false, lido: null, arquivo: null };
+  const FUNCS_APOIO = /\b(apoio|existeApoio|somaApoio|contaApoio|valoresApoio)\s*\(\s*['"]([^'"]+)['"]/g;
+
+  function colunasApoio(a) { try { return JSON.parse(a.colunas || '[]'); } catch (e) { return []; } }
+  function periodosApoio(a) { try { return JSON.parse(a.periodos || '[]'); } catch (e) { return []; } }
+  function carregarCatalogoApoio(depois) {
+    if (!TEM_SERVIDOR) { if (depois) depois(); return; }
+    rodar('apiDDApoioListar').then(res => { APOIO.catalogo = res.apoios || []; APOIO.carregado = true; if (depois) depois(); })
+      .catch(err => console.warn('Arquivos de apoio: ' + err.message));
+  }
+  /** Texto curto com as etiquetas e colunas (vai no prompt do Gemini e na ajuda das regras). */
+  function resumoApoios(max) {
+    const t = APOIO.catalogo.map(a => `${a.etiqueta} (${a.nome}): colunas ${colunasApoio(a).join(', ')}${a.colunaPeriodo ? ' · período na coluna ' + a.colunaPeriodo : ''}`).join('\n');
+    return max && t.length > max ? t.slice(0, max) + '…' : t;
+  }
+
+  /* ----- IndexedDB: memória do navegador ----- */
+  function abrirBanco() {
+    return new Promise((ok, falha) => {
+      if (!window.indexedDB) return falha(new Error('Este navegador não tem IndexedDB.'));
+      const req = indexedDB.open('DD_APOIO_V1', 1);
+      req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains('dados')) req.result.createObjectStore('dados', { keyPath: 'etiqueta' }); };
+      req.onsuccess = () => ok(req.result);
+      req.onerror = () => falha(req.error);
+    });
+  }
+  async function bancoLer(etiqueta) {
+    const db = await abrirBanco();
+    return new Promise(ok => { const r = db.transaction('dados').objectStore('dados').get(etiqueta); r.onsuccess = () => ok(r.result || null); r.onerror = () => ok(null); });
+  }
+  async function bancoGravar(reg) {
+    const db = await abrirBanco();
+    return new Promise((ok, falha) => { const tx = db.transaction('dados', 'readwrite'); tx.objectStore('dados').put(reg); tx.oncomplete = () => ok(); tx.onerror = () => falha(tx.error); });
+  }
+  /* ----- gzip (nativo do navegador) ----- */
+  async function gzipTexto(texto) { return new Response(new Blob([texto]).stream().pipeThrough(new CompressionStream('gzip'))).blob(); }
+  async function gunzipBytes(bytes) { return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text(); }
+  function base64ParaBytes(b64) { const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
+
+  /** Dados da versão vigente de uma etiqueta: do IndexedDB, ou baixados do servidor (RAM ou Drive) em partes. */
+  async function carregarApoio(etiqueta, aoProgredir) {
+    const a = APOIO.catalogo.find(x => x.etiqueta === etiqueta);
+    if (!a) throw new Error('Arquivo de apoio não cadastrado: ' + etiqueta);
+    let local = null;
+    try { local = await bancoLer(etiqueta); } catch (e) { /* sem IndexedDB: baixa toda vez */ }
+    if (local && String(local.versao) === String(a.versao)) return local;
+    const partes = [];
+    let inicio = 0, total = Number(a.tamanho) || 0;
+    for (;;) {
+      const r = await rodar('apiDDApoioBaixarParte', etiqueta, inicio);
+      partes.push(base64ParaBytes(r.base64));
+      total = r.total; inicio = r.fim;
+      if (aoProgredir) aoProgredir(inicio / (total || 1));
+      if (inicio >= total) break;
+    }
+    const dados = JSON.parse(await gunzipBytes(new Blob(partes)));
+    const reg = { etiqueta, versao: a.versao, colunas: dados.colunas, colunaPeriodo: dados.colunaPeriodo || '', linhas: dados.linhas };
+    try { await bancoGravar(reg); } catch (e) { console.warn('IndexedDB: ' + e.message); }
+    return reg;
+  }
+  /** Etiquetas usadas pelas regras (para carregar só o necessário antes de validar). */
+  function etiquetasUsadas(verifs) {
+    const tags = {};
+    verifs.forEach(v => { const s = JSON.stringify(v.partes); let m; FUNCS_APOIO.lastIndex = 0; while ((m = FUNCS_APOIO.exec(s))) tags[m[2].trim().toUpperCase()] = true; });
+    return Object.keys(tags);
+  }
+
+  /* ----- leitores de arquivo ----- */
+  function decodificarTexto(buf, enc) {
+    if (enc && enc !== 'auto') return new TextDecoder(enc).decode(buf);
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch (e) { return new TextDecoder('iso-8859-1').decode(buf); }
+  }
+  function lerDelimitado(texto, sep, linhaCab) {
+    texto = texto.replace(/^﻿/, '');
+    if (!sep || sep === 'auto') {
+      const amostra = texto.slice(0, 20000).split(/\r?\n/).filter(Boolean).slice(0, 20);
+      const conta = s => amostra.reduce((t, l) => t + (l.split(s).length - 1), 0);
+      sep = [';', '\t', ',', '|'].sort((a, b) => conta(b) - conta(a))[0];
+    }
+    if (sep === 'tab') sep = '\t';
+    const linhas = [];
+    let campo = '', linha = [], aspas = false;
+    for (let i = 0; i < texto.length; i++) {
+      const ch = texto[i];
+      if (aspas) {
+        if (ch === '"') { if (texto[i + 1] === '"') { campo += '"'; i++; } else aspas = false; } else campo += ch;
+      } else if (ch === '"' && campo === '') aspas = true;
+      else if (ch === sep) { linha.push(campo); campo = ''; }
+      else if (ch === '\n' || ch === '\r') {
+        if (ch === '\r' && texto[i + 1] === '\n') i++;
+        linha.push(campo); campo = '';
+        if (linha.some(x => x !== '')) linhas.push(linha);
+        linha = [];
+      } else campo += ch;
+    }
+    linha.push(campo);
+    if (linha.some(x => x !== '')) linhas.push(linha);
+    const h = Number(linhaCab);
+    const n = Math.max.apply(null, linhas.map(l => l.length).concat([0]));
+    const colunas = h > 0 && linhas[h - 1] ? nomesUnicos(linhas[h - 1].map(s => s.trim()), n) : Array.from({ length: n }, (_, i) => 'Col' + (i + 1));
+    return { colunas, linhas: linhas.slice(h > 0 ? h : 0).map(l => colunas.map((_, i) => l[i] === undefined ? '' : l[i].trim())), separador: sep === '\t' ? 'tab' : sep };
+  }
+  function nomesUnicos(nomes, n) {
+    const out = [], vistos = {};
+    for (let i = 0; i < Math.max(n || 0, nomes.length); i++) {
+      let s = String(nomes[i] === undefined ? '' : nomes[i]).trim() || 'Col' + (i + 1);
+      const base = s;
+      for (let k = 2; vistos[s.toLowerCase()]; k++) s = base + '_' + k;
+      vistos[s.toLowerCase()] = true;
+      out.push(s);
+    }
+    return out;
+  }
+  /** Lista de registros a partir de linhas-objeto (achata objetos aninhados em "a.b"). */
+  function deObjetos(objs) {
+    const cols = [], idx = {};
+    const achatar = (o, pre, saida) => {
+      Object.keys(o || {}).forEach(k => {
+        const v = o[k], nome = pre ? pre + '.' + k : k;
+        if (v && typeof v === 'object' && !Array.isArray(v)) achatar(v, nome, saida);
+        else saida[nome] = Array.isArray(v) ? JSON.stringify(v) : v;
+      });
+      return saida;
+    };
+    const planos = objs.map(o => (o && typeof o === 'object' ? achatar(o, '', {}) : { valor: o }));
+    planos.forEach(p => Object.keys(p).forEach(k => { if (idx[k] === undefined) { idx[k] = cols.length; cols.push(k); } }));
+    return { colunas: cols, linhas: planos.map(p => cols.map(c => (p[c] === undefined || p[c] === null ? '' : String(p[c])))) };
+  }
+  function lerJson(texto) {
+    const raiz = JSON.parse(texto.replace(/^﻿/, ''));
+    let melhor = Array.isArray(raiz) ? raiz : null;
+    const procurar = o => {
+      if (!o || typeof o !== 'object') return;
+      Object.keys(o).forEach(k => {
+        const v = o[k];
+        if (Array.isArray(v) && v.length && typeof v[0] === 'object' && (!melhor || v.length > melhor.length)) melhor = v;
+        else if (v && typeof v === 'object') procurar(v);
+      });
+    };
+    if (!melhor) procurar(raiz);
+    if (!melhor) melhor = [raiz];
+    // JSON por linha (NDJSON) cai no catch de quem chama
+    return deObjetos(melhor);
+  }
+  function lerJsonLinhas(texto) { return deObjetos(texto.split(/\r?\n/).filter(l => l.trim()).map(l => JSON.parse(l))); }
+  /** XML: cada elemento "registro" vira uma linha (atributos, filhos só com texto e atributos do pai como Pai.atributo). */
+  function lerXml(texto, elemento) {
+    const doc = new DOMParser().parseFromString(texto, 'application/xml');
+    if (doc.getElementsByTagName('parsererror').length) throw new Error('XML inválido.');
+    const contagem = {};
+    const todos = doc.getElementsByTagName('*');
+    for (let i = 0; i < todos.length; i++) { const e = todos[i]; if (e.attributes.length || e.children.length) contagem[e.nodeName] = (contagem[e.nodeName] || 0) + 1; }
+    const candidatos = Object.keys(contagem).filter(n => n !== doc.documentElement.nodeName).sort((a, b) => contagem[b] - contagem[a]);
+    elemento = elemento && contagem[elemento] ? elemento : candidatos[0] || doc.documentElement.nodeName;
+    const objs = Array.prototype.map.call(doc.getElementsByTagName(elemento), e => {
+      const o = {};
+      Array.prototype.forEach.call(e.attributes, a => { o[a.name] = a.value; });
+      Array.prototype.forEach.call(e.children, f => { if (!f.children.length && !f.attributes.length) o[f.nodeName] = f.textContent.trim(); });
+      const p = e.parentElement;
+      if (p && p !== doc.documentElement) Array.prototype.forEach.call(p.attributes, a => { o[p.nodeName + '.' + a.name] = a.value; });
+      Array.prototype.forEach.call(doc.documentElement.attributes, a => { if (o['raiz.' + a.name] === undefined) o['raiz.' + a.name] = a.value; });
+      return o;
+    });
+    return Object.assign(deObjetos(objs), { elementos: candidatos, elemento });
+  }
+  /* Excel (.xlsx/.xlsm): o arquivo é um zip; lido com o descompactador nativo do navegador */
+  async function lerZip(buf) {
+    const dv = new DataView(buf), u8 = new Uint8Array(buf), arquivos = {};
+    let fimCd = -1;
+    for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 70000); i--) if (dv.getUint32(i, true) === 0x06054b50) { fimCd = i; break; }
+    if (fimCd < 0) throw new Error('Não é um arquivo .xlsx válido (salve como .xlsx ou .csv).');
+    let p = dv.getUint32(fimCd + 16, true);
+    const n = dv.getUint16(fimCd + 10, true), dec = new TextDecoder();
+    for (let k = 0; k < n; k++) {
+      const metodo = dv.getUint16(p + 10, true), tam = dv.getUint32(p + 20, true), lNome = dv.getUint16(p + 28, true), lExtra = dv.getUint16(p + 30, true), lCom = dv.getUint16(p + 32, true), local = dv.getUint32(p + 42, true);
+      const nome = dec.decode(u8.subarray(p + 46, p + 46 + lNome));
+      arquivos[nome] = { metodo, tam, local };
+      p += 46 + lNome + lExtra + lCom;
+    }
+    return async nome => {
+      const a = arquivos[nome];
+      if (!a) return null;
+      const ini = a.local + 30 + dv.getUint16(a.local + 26, true) + dv.getUint16(a.local + 28, true);
+      const dados = u8.subarray(ini, ini + a.tam);
+      if (a.metodo === 0) return dec.decode(dados);
+      return new Response(new Blob([dados]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+    };
+  }
+  async function lerXlsx(buf, aba, linhaCab) {
+    const ler = await lerZip(buf);
+    const xml = t => new DOMParser().parseFromString(t, 'application/xml');
+    const wb = xml(await ler('xl/workbook.xml') || '');
+    const rels = xml(await ler('xl/_rels/workbook.xml.rels') || '');
+    const abas = Array.prototype.map.call(wb.getElementsByTagName('sheet'), s => ({ nome: s.getAttribute('name'), rid: s.getAttribute('r:id') }));
+    if (!abas.length) throw new Error('Nenhuma aba encontrada no Excel.');
+    const escolhida = abas.find(a => a.nome === aba) || abas[0];
+    const rel = Array.prototype.find.call(rels.getElementsByTagName('Relationship'), r => r.getAttribute('Id') === escolhida.rid);
+    let alvo = rel ? rel.getAttribute('Target') : 'worksheets/sheet1.xml';
+    alvo = alvo.replace(/^[/]?xl[/]/, '').replace(/^[/]/, '');
+    const ss = await ler('xl/sharedStrings.xml');
+    const compart = ss ? Array.prototype.map.call(xml(ss).getElementsByTagName('si'), si => Array.prototype.map.call(si.getElementsByTagName('t'), t => t.textContent).join('')) : [];
+    const folha = xml(await ler('xl/' + alvo) || '');
+    const colNum = r => { let n = 0; const m = /^[A-Z]+/.exec(r || 'A')[0]; for (let i = 0; i < m.length; i++) n = n * 26 + m.charCodeAt(i) - 64; return n - 1; };
+    const matriz = Array.prototype.map.call(folha.getElementsByTagName('row'), row => {
+      const l = [];
+      Array.prototype.forEach.call(row.getElementsByTagName('c'), c => {
+        const t = c.getAttribute('t'), v = c.getElementsByTagName('v')[0];
+        let val = v ? v.textContent : '';
+        if (t === 's') val = compart[Number(val)] || '';
+        else if (t === 'inlineStr') val = Array.prototype.map.call(c.getElementsByTagName('t'), x => x.textContent).join('');
+        else if (t === 'b') val = val === '1' ? 'TRUE' : 'FALSE';
+        l[colNum(c.getAttribute('r'))] = val;
+      });
+      return Array.from({ length: l.length }, (_, i) => l[i] === undefined ? '' : l[i]);
+    }).filter(l => l.some(x => String(x).trim() !== ''));
+    const h = Number(linhaCab === undefined ? 1 : linhaCab);
+    const n = Math.max.apply(null, matriz.map(l => l.length).concat([0]));
+    const colunas = h > 0 && matriz[h - 1] ? nomesUnicos(matriz[h - 1], n) : Array.from({ length: n }, (_, i) => 'Col' + (i + 1));
+    return { colunas, linhas: matriz.slice(h > 0 ? h : 0).map(l => colunas.map((_, i) => l[i] === undefined ? '' : String(l[i]).trim())), abas: abas.map(a => a.nome), aba: escolhida.nome };
+  }
+  function formatoPorNome(nome) {
+    const ext = String(nome).toLowerCase().split('.').pop();
+    if (ext === 'json' || ext === 'ndjson' || ext === 'jsonl') return 'json';
+    if (ext === 'xml') return 'xml';
+    if (ext === 'xlsx' || ext === 'xlsm') return 'xlsx';
+    if (ext === 'xls') return 'xls';
+    return 'delimitado';
+  }
+  async function lerArquivoApoio(file, op) {
+    const formato = op.formato === 'auto' ? formatoPorNome(file.name) : op.formato;
+    if (formato === 'xls') throw new Error('Excel antigo (.xls) não é lido no navegador: salve como .xlsx ou .csv.');
+    const buf = await file.arrayBuffer();
+    if (formato === 'xlsx') return Object.assign(await lerXlsx(buf, op.aba, op.linhaCab), { formato });
+    const texto = decodificarTexto(buf, op.codificacao);
+    if (formato === 'json') { try { return Object.assign(lerJson(texto), { formato }); } catch (e) { return Object.assign(lerJsonLinhas(texto), { formato }); } }
+    if (formato === 'xml') return Object.assign(lerXml(texto, op.elemento), { formato });
+    return Object.assign(lerDelimitado(texto, op.separador, op.linhaCab), { formato: 'delimitado' });
+  }
+  /** Coluna de período provável: nome sugestivo e valores reconhecidos como data/mês. */
+  function sugerirColunaPeriodo(d) {
+    const pontua = (c, i) => {
+      const amostra = d.linhas.slice(0, 200).map(l => l[i]).filter(v => String(v).trim() !== '');
+      const ok = amostra.filter(v => VALX.periodoApoio(v)).length / (amostra.length || 1);
+      return ok + (/data|dt|per[ií]odo|base|m[eê]s|compet|refer/i.test(c) ? 0.5 : 0);
+    };
+    let melhor = '', nota = 0.79;
+    d.colunas.forEach((c, i) => { const p = pontua(c, i); if (p > nota) { nota = p; melhor = c; } });
+    return melhor;
+  }
+  function periodosDe(d, colunaPeriodo) {
+    const i = d.colunas.indexOf(colunaPeriodo);
+    if (i < 0) return { periodos: [], semPeriodo: 0 };
+    const set = {};
+    let sem = 0;
+    d.linhas.forEach(l => { const p = VALX.periodoApoio(l[i]); if (p) set[p.slice(0, 7)] = true; else sem++; });
+    return { periodos: Object.keys(set).sort(), semPeriodo: sem };
+  }
+
+  /* ----- tela: Configurações › Arquivos de apoio ----- */
+  function renderApoios() {
+    const el = $('cfg-apoio');
+    if (!el) return;
+    el.innerHTML = `
+      <div class="filtros"><div class="vnota" style="flex:1">Arquivos de referência para as regras de data quality. No texto do check, cite a <b>etiqueta</b> (ex.: “igual ao saldo da conta no arquivo COSIF”);
+        na regra, use <code>apoio('COSIF', 'conta', Conta, 'saldo')</code>, <code>somaApoio('COSIF', 'saldo', 'grupo', '1.6')</code>, <code>existeApoio(...)</code>, <code>contaApoio(...)</code>.
+        Só entram as linhas da data-base do arquivo validado.</div>
+        <button class="pri" id="btnNovoApoio">+ Novo arquivo de apoio</button></div>
+      <div class="tblwrap" style="max-height:calc(100vh - 330px)"><table>
+        <thead><tr><th>Etiqueta</th><th>Nome</th><th>Colunas</th><th>Período</th><th>Linhas</th><th>Versão</th><th></th></tr></thead>
+        <tbody>${APOIO.catalogo.slice().sort((a, b) => a.etiqueta.localeCompare(b.etiqueta)).map(a => { const cols = colunasApoio(a), pers = periodosApoio(a);
+          return `<tr data-apoio="${esc(a.etiqueta)}"><td><b class="dq-mono">${esc(a.etiqueta)}</b></td>
+            <td>${esc(a.nome)}<div class="cmut">${esc(a.descricao || '')}</div><div class="cmut">${esc(a.formato)} · ${esc(a.origemNome)}</div></td>
+            <td title="${esc(cols.join(', '))}">${cols.length} <span class="cmut">${esc(cols.slice(0, 6).join(', '))}${cols.length > 6 ? '…' : ''}</span></td>
+            <td>${a.colunaPeriodo ? `<code>${esc(a.colunaPeriodo)}</code><div class="cmut">${pers.length ? esc(fmtDB(pers[0])) + ' a ' + esc(fmtDB(pers[pers.length - 1])) + ' (' + pers.length + ')' : 'nenhum reconhecido'}</div>` : '<span class="cmut">sem período (vale para todas)</span>'}</td>
+            <td class="dq-num">${fmtN(a.linhas)}</td>
+            <td>v${esc(a.versao)}<div class="cmut">${esc(fmtDataHora(a.enviadoEm))} · ${esc(a.enviadoPor)}</div></td>
+            <td style="white-space:nowrap"><button class="sec" data-atualizar="${esc(a.etiqueta)}">Atualizar…</button> <button class="dan" data-excluir-apoio="${esc(a.etiqueta)}">🗑️</button></td></tr>`; }).join('')
+          || '<tr><td colspan="7" class="vazio">Nenhum arquivo de apoio. Use “+ Novo arquivo de apoio”.</td></tr>'}</tbody></table></div>`;
+    $('btnNovoApoio').onclick = () => abrirEnvioApoio('');
+  }
+  function abrirEnvioApoio(etiqueta) {
+    APOIO.lido = null; APOIO.arquivo = null;
+    APOIO.form = { etiqueta: etiqueta || '', nome: '', descricao: '', modo: 'sobrepor', formato: 'auto', separador: 'auto', codificacao: 'auto', linhaCab: 1, aba: '', elemento: '', colunaPeriodo: '' };
+    const a = APOIO.catalogo.find(x => x.etiqueta === etiqueta);
+    if (a) Object.assign(APOIO.form, { nome: a.nome, descricao: a.descricao, colunaPeriodo: a.colunaPeriodo });
+    desenharEnvioApoio();
+    abrirModal('mdApoio');
+  }
+  function desenharEnvioApoio(msg) {
+    const f = APOIO.form, d = APOIO.lido, existente = APOIO.catalogo.find(x => x.etiqueta === String(f.etiqueta).toUpperCase());
+    const fmt = d ? d.formato : (f.formato === 'auto' && APOIO.arquivo ? formatoPorNome(APOIO.arquivo.name) : f.formato);
+    const per = d && f.colunaPeriodo ? periodosDe(d, f.colunaPeriodo) : null;
+    $('detApoio').innerHTML = `
+      <h3>${existente ? 'Atualizar ' + esc(existente.etiqueta) : 'Novo arquivo de apoio'}</h3>
+      <div class="mut">Formatos: texto delimitado (.csv, .txt, .tsv), JSON, XML e Excel (.xlsx). O arquivo é lido neste navegador.</div>
+      <div class="sec-t"><span class="passo">1</span>Arquivo</div>
+      <div class="g2">
+        <div class="f"><label>Arquivo *</label><input type="file" id="ap_arquivo"></div>
+        <div class="f"><label>Formato</label><select id="ap_formato">${[['auto', 'Automático (pela extensão)'], ['delimitado', 'Texto delimitado (csv/txt)'], ['json', 'JSON'], ['xml', 'XML'], ['xlsx', 'Excel (.xlsx)']]
+          .map(o => `<option value="${o[0]}" ${f.formato === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></div>
+        ${fmt === 'delimitado' ? `<div class="f"><label>Separador</label><select id="ap_sep">${[['auto', 'Automático'], [';', 'Ponto e vírgula (;)'], [',', 'Vírgula (,)'], ['tab', 'Tabulação'], ['|', 'Barra vertical (|)']]
+          .map(o => `<option value="${o[0]}" ${f.separador === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></div>` : ''}
+        ${fmt === 'delimitado' || fmt === 'json' || fmt === 'xml' ? `<div class="f"><label>Codificação</label><select id="ap_enc">${[['auto', 'Automática'], ['utf-8', 'UTF-8'], ['iso-8859-1', 'ISO-8859-1 (Latin-1)']]
+          .map(o => `<option value="${o[0]}" ${f.codificacao === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></div>` : ''}
+        ${fmt === 'delimitado' || fmt === 'xlsx' ? `<div class="f"><label>Linha do cabeçalho (0 = sem cabeçalho)</label><input type="number" id="ap_cab" min="0" max="50" value="${esc(f.linhaCab)}"></div>` : ''}
+        ${fmt === 'xlsx' && d && d.abas ? `<div class="f"><label>Aba</label><select id="ap_aba">${d.abas.map(n => `<option ${n === d.aba ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>` : ''}
+        ${fmt === 'xml' && d && d.elementos ? `<div class="f"><label>Elemento de cada registro</label><select id="ap_elem">${d.elementos.map(n => `<option ${n === d.elemento ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>` : ''}
+      </div>
+      <button class="sec" id="ap_ler" ${APOIO.arquivo ? '' : 'disabled'}>📄 Ler arquivo</button> <span class="cmut" id="ap_msg">${esc(msg || '')}</span>
+      ${d ? `<div class="vnota">${fmtN(d.linhas.length)} linhas · ${d.colunas.length} colunas · prévia das primeiras linhas:</div>
+        <div class="tblwrap" style="max-height:220px"><table class="dq-inner"><thead><tr>${d.colunas.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead>
+          <tbody>${d.linhas.slice(0, 8).map(l => `<tr>${l.map(v => `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+      <div class="sec-t"><span class="passo">2</span>Etiqueta e período</div>
+      <div class="g2">
+        <div class="f"><label>Etiqueta * (usada nas regras)</label><input id="ap_etq" list="ap_etqs" value="${esc(f.etiqueta)}" placeholder="ex.: COSIF" style="text-transform:uppercase">
+          <datalist id="ap_etqs">${APOIO.catalogo.map(a => `<option value="${esc(a.etiqueta)}">`).join('')}</datalist></div>
+        <div class="f"><label>Nome</label><input id="ap_nome" value="${esc(f.nome)}" placeholder="ex.: Balancete COSIF"></div>
+        <div class="f"><label>Coluna de período (data-base)</label><select id="ap_per"><option value="">— sem período (vale para todas as datas-base) —</option>
+          ${d.colunas.map(c => `<option ${c === f.colunaPeriodo ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
+        <div class="f"><label>Descrição</label><input id="ap_desc" value="${esc(f.descricao)}"></div>
+      </div>
+      ${per ? `<div class="vnota">Períodos encontrados: ${per.periodos.length ? per.periodos.slice(0, 24).map(fmtDB).join(', ') + (per.periodos.length > 24 ? '…' : '') : '<b>nenhum reconhecido</b>'}
+        ${per.semPeriodo ? ` · <span style="color:var(--danger)">${fmtN(per.semPeriodo)} linha(s) sem período reconhecido (não entram em nenhuma data-base)</span>` : ''}</div>` : ''}
+      ${existente ? `<div class="radios" style="margin:6px 0"><label><input type="radio" name="ap_modo" value="sobrepor" ${f.modo === 'sobrepor' ? 'checked' : ''}> Sobrepor só os períodos deste arquivo (mantém os demais)</label>
+        <label><input type="radio" name="ap_modo" value="substituir" ${f.modo === 'substituir' ? 'checked' : ''}> Substituir tudo</label></div>
+        <div class="vnota">Versão atual v${esc(existente.versao)}: ${fmtN(existente.linhas)} linhas, ${periodosApoio(existente).length} período(s).</div>` : ''}
+      <div style="display:flex;gap:8px;align-items:center;margin-top:10px"><button class="pri" id="ap_salvar">💾 Salvar arquivo de apoio</button><span class="cmut" id="ap_prog"></span></div>` : ''}`;
+    ligarEnvioApoio();
+  }
+  function lerCamposApoio() {
+    const f = APOIO.form, v = id => ($(id) ? $(id).value : undefined);
+    ['ap_formato:formato', 'ap_sep:separador', 'ap_enc:codificacao', 'ap_cab:linhaCab', 'ap_aba:aba', 'ap_elem:elemento', 'ap_etq:etiqueta', 'ap_nome:nome', 'ap_per:colunaPeriodo', 'ap_desc:descricao']
+      .forEach(p => { const [id, k] = p.split(':'); if (v(id) !== undefined) f[k] = v(id); });
+    const modo = document.querySelector('input[name=ap_modo]:checked');
+    if (modo) f.modo = modo.value;
+    f.etiqueta = String(f.etiqueta || '').trim().toUpperCase();
+  }
+  function ligarEnvioApoio() {
+    $('ap_arquivo').onchange = ev => { APOIO.arquivo = ev.target.files[0] || null; APOIO.lido = null; lerCamposApoio(); desenharEnvioApoio(); if (APOIO.arquivo) lerAgoraApoio(); };
+    ['ap_formato', 'ap_sep', 'ap_enc', 'ap_cab', 'ap_aba', 'ap_elem'].forEach(id => { if ($(id)) $(id).onchange = () => { lerCamposApoio(); if (APOIO.arquivo) lerAgoraApoio(); else desenharEnvioApoio(); }; });
+    if ($('ap_ler')) $('ap_ler').onclick = lerAgoraApoio;
+    if ($('ap_per')) $('ap_per').onchange = () => { lerCamposApoio(); desenharEnvioApoio(); };
+    if ($('ap_etq')) $('ap_etq').onchange = () => { lerCamposApoio(); const a = APOIO.catalogo.find(x => x.etiqueta === APOIO.form.etiqueta); if (a && !APOIO.form.nome) APOIO.form.nome = a.nome; desenharEnvioApoio(); };
+    if ($('ap_salvar')) $('ap_salvar').onclick = salvarApoio;
+  }
+  async function lerAgoraApoio() {
+    lerCamposApoio();
+    const f = APOIO.form;
+    $('ap_msg').innerText = 'Lendo ' + APOIO.arquivo.name + '…';
+    try {
+      const d = await lerArquivoApoio(APOIO.arquivo, f);
+      if (!d.colunas.length || !d.linhas.length) throw new Error('Nenhuma linha encontrada com essas opções.');
+      APOIO.lido = d;
+      if (d.aba) f.aba = d.aba;
+      if (d.elemento) f.elemento = d.elemento;
+      if (!f.colunaPeriodo || d.colunas.indexOf(f.colunaPeriodo) === -1) f.colunaPeriodo = sugerirColunaPeriodo(d);
+      if (!f.nome) f.nome = APOIO.arquivo.name.replace(/\.[^.]+$/, '');
+      desenharEnvioApoio();
+    } catch (e) { APOIO.lido = null; desenharEnvioApoio('Não foi possível ler: ' + e.message); }
+  }
+  async function salvarApoio() {
+    lerCamposApoio();
+    const f = APOIO.form, d = APOIO.lido;
+    if (!/^[A-Z][A-Z0-9_]{1,30}$/.test(f.etiqueta)) return alert('Etiqueta inválida: use letras, números e _ (ex.: COSIF, CADASTRO_PJ), começando por letra.');
+    const existente = APOIO.catalogo.find(x => x.etiqueta === f.etiqueta);
+    const btn = $('ap_salvar'), prog = t => { $('ap_prog').innerText = t; };
+    btn.disabled = true;
+    try {
+      let colunas = d.colunas.slice(), linhas = d.linhas, colunaPeriodo = f.colunaPeriodo;
+      if (existente && f.modo === 'sobrepor') {
+        prog('Juntando com a versão atual…');
+        const atual = await carregarApoio(f.etiqueta);
+        const novosPer = {};
+        const ipN = colunas.indexOf(colunaPeriodo);
+        if (ipN > -1) linhas.forEach(l => { const p = VALX.periodoApoio(l[ipN]); if (p) novosPer[p.slice(0, 7)] = true; });
+        atual.colunas.forEach(c => { if (colunas.indexOf(c) === -1) colunas.push(c); });
+        const ipA = atual.colunas.indexOf(atual.colunaPeriodo), ipF = colunas.indexOf(colunaPeriodo);
+        const mapa = atual.colunas.map(c => colunas.indexOf(c));
+        const mantidas = atual.linhas.filter(l => { const p = ipA > -1 ? VALX.periodoApoio(l[ipA]) : ''; return !(p && novosPer[p.slice(0, 7)]); })
+          .map(l => { const n = colunas.map(() => ''); l.forEach((v, i) => { n[mapa[i]] = v; }); if (ipF > -1 && ipA > -1 && !n[ipF]) n[ipF] = l[ipA]; return n; });
+        linhas = mantidas.concat(linhas.map(l => colunas.map((_, i) => l[i] === undefined ? '' : l[i])));
+      }
+      const per = periodosDe({ colunas, linhas }, colunaPeriodo);
+      prog('Compactando…');
+      const blob = await gzipTexto(JSON.stringify({ colunas, colunaPeriodo, linhas }));
+      const ini = await rodar('apiDDApoioIniciarUpload', { etiqueta: f.etiqueta, tamanho: blob.size });
+      let pos = 0, fim = null;
+      while (pos < blob.size) {
+        const b64 = await lerBase64(blob.slice(pos, Math.min(pos + ini.tamParte, blob.size)));
+        let tent = 0;
+        for (;;) { try { fim = await rodar('apiDDEnviarParte', ini.idUpload, pos, b64); break; } catch (e) { if (++tent >= 3) throw e; await new Promise(r => setTimeout(r, 1500 * tent)); } }
+        pos = fim.recebido;
+        prog(`Enviando ${Math.round(pos / blob.size * 100)}%…`);
+      }
+      prog('Registrando…');
+      const res = await rodar('apiDDApoioRegistrar', { etiqueta: f.etiqueta, nome: f.nome, descricao: f.descricao, formato: d.formato, origemNome: APOIO.arquivo.name,
+        colunas, colunaPeriodo, periodos: per.periodos, linhas: linhas.length, arquivoId: fim.arquivo.id, arquivoAnteriorId: existente ? existente.arquivoId : '' });
+      APOIO.catalogo = res.apoios;
+      try { await bancoGravar({ etiqueta: f.etiqueta, versao: res.apoio.versao, colunas, colunaPeriodo, linhas }); } catch (e) { /* baixa na próxima vez */ }
+      if (res.versaoCache) { DD.versaoCache = String(res.versaoCache); salvarCacheLocal(); }
+      fecharModal('mdApoio'); renderApoios();
+      toast(`Arquivo de apoio ${f.etiqueta} salvo: ${fmtN(linhas.length)} linhas, ${per.periodos.length} período(s).`);
+    } catch (e) { btn.disabled = false; prog(''); alert('Não foi possível salvar o arquivo de apoio: ' + e.message); }
+  }
+  function excluirApoio(etiqueta) {
+    if (!confirm(`Excluir o arquivo de apoio ${etiqueta}? As regras que usam essa etiqueta passam a dar erro.`)) return;
+    rodar('apiDDApoioExcluir', etiqueta).then(res => { APOIO.catalogo = res.apoios; renderApoios(); toast('Arquivo de apoio excluído.'); }).catch(err => alert(err.message));
+  }
+  /** Lista das etiquetas na caixa de regras da aba Validar (para escrever os checks). */
+  function renderApoiosNaValidacao() {
+    const el = $('vApoios');
+    if (!el) return;
+    el.innerHTML = APOIO.catalogo.length ? 'Arquivos de apoio: ' + APOIO.catalogo.map(a => `<span class="dq-id" title="${esc(colunasApoio(a).join(', '))}">${esc(a.etiqueta)}</span>`).join(' ') +
+      ` — use <code>apoio('ETIQUETA', 'coluna', valor, 'colunaRetorno')</code>, <code>somaApoio</code>, <code>existeApoio</code>, <code>contaApoio</code> (passe o mouse para ver as colunas).` : '';
+  }
+
   /* ---------- detalhe do data quality check (clique numa linha do relatório) ---------- */
   function pillStatus(s) { return `<span class="dq-pill ${STATUS_CLASSE[s] || 'NE'}">${esc(s)}</span>`; }
   function tabelaOcorrencias(exemplos, total) {
@@ -3118,7 +3636,7 @@
     $('aba-campos').classList.toggle('hidden', aba !== 'campos');
     $('aba-validar').classList.toggle('hidden', aba !== 'validar');
     $('aba-issues').classList.toggle('hidden', aba !== 'issues');
-    if (aba === 'validar') { renderRegras(); verificarIA(); carregarValidacoes(); }
+    if (aba === 'validar') { renderRegras(); verificarIA(); carregarValidacoes(); carregarCatalogoApoio(renderApoiosNaValidacao); }
     if (aba === 'issues') { renderIssues(); carregarIssues(); }
     if (aba === 'envios') renderEnvios();
   }
@@ -3172,6 +3690,11 @@
   });
   $('cfg-geral').addEventListener('click', ev => { const tr = ev.target.closest('tr[data-cod]'); if (tr) abrirReg(tr.getAttribute('data-cod')); });
   $('drawerFundo').addEventListener('click', fecharDrawer);
+  $('cfg-apoio').addEventListener('click', ev => {
+    const a = ev.target.closest('[data-atualizar]'), x = ev.target.closest('[data-excluir-apoio]');
+    if (a) abrirEnvioApoio(a.getAttribute('data-atualizar'));
+    if (x) excluirApoio(x.getAttribute('data-excluir-apoio'));
+  });
   $('btnNovoReg').addEventListener('click', () => abrirReg('', true));
   $('btnNovoCampo').addEventListener('click', () => abrirCampo('', true));
   $('vRep').addEventListener('change', () => { VAL.resultado = null; renderResultado(); renderRegras(); renderValidacoes(); });
