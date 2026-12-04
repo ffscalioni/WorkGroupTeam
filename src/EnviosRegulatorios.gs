@@ -258,7 +258,7 @@ function apiDDRegistrarEnvio(dados) {
     // PASSO 2: Planilha Google (Persistência Física)
     const sheet = envObterAba_(ddObterPlanilha_());
     const cab = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(String);
-    sheet.getRange(sheet.getLastRow() + 1, 1, 1, cab.length).setNumberFormat('@').setValues([cab.map(c => envio[c] === undefined ? '' : String(envio[c]))]);
+    ddFormatoTexto_(sheet.getRange(sheet.getLastRow() + 1, 1, 1, cab.length)).setValues([cab.map(c => envio[c] === undefined ? '' : String(envio[c]))]);
     SpreadsheetApp.flush();
     return { ok: true, envio, versaoCache: versao };
   } finally {

@@ -172,7 +172,7 @@ function ddAplicarAtualizacao_(ss) {
         .setFontWeight('bold').setBackground('#0f172a').setFontColor('#ffffff');
       const ultima = sheet.getLastRow();
       if (ultima > 1) sheet.getRange(2, 1, ultima - 1, sheet.getLastColumn()).clearContent();
-      if (linhas.length) sheet.getRange(2, 1, linhas.length, cab.length).setNumberFormat('@').setValues(linhas);
+      if (linhas.length) ddFormatoTexto_(sheet.getRange(2, 1, linhas.length, cab.length)).setValues(linhas);
     });
     props.setProperty(DD_CONFIG.PROP_VERSAO_CARGA, String(atual.versao));
     return true;
@@ -222,7 +222,7 @@ function ddInicializar_() {
       .map(o => cab.map(c => (o[c] === undefined || o[c] === null) ? '' : String(o[c])));
     if (linhas.length) {
       // Formato texto evita que códigos como "2061" ou "DD-001" sejam convertidos pelo Sheets
-      sheet.getRange(2, 1, linhas.length, cab.length).setNumberFormat('@').setValues(linhas);
+      ddFormatoTexto_(sheet.getRange(2, 1, linhas.length, cab.length)).setValues(linhas);
       carregou = true;
     }
   });
@@ -232,6 +232,15 @@ function ddInicializar_() {
     Object.values(s).forEach(nomeAba => CacheManager.salvarEntidadePaginada(nomeAba, ddLerAba_(ss, nomeAba), DD_CONFIG.VERSION_KEY));
   }
   return ss;
+}
+
+/**
+ * Formato texto nas células antes de gravar (evita que o Sheets converta códigos como "0502" ou "DD-001").
+ * Aba convertida em tabela do Sheets tem colunas com tipo, que não aceitam formato: nesse caso grava sem ele.
+ */
+function ddFormatoTexto_(range) {
+  try { range.setNumberFormat('@'); } catch (e) { /* coluna com tipo (tabela do Sheets) */ }
+  return range;
 }
 
 function ddLerAba_(ss, nomeAba) {
@@ -328,7 +337,7 @@ function ddGravar_(nomeAba, registro) {
     const versao = CacheManager.salvarEntidadePaginada(nomeAba, lista, DD_CONFIG.VERSION_KEY);
 
     // PASSO 2: Planilha Google (Persistência Física)
-    sheet.getRange(numLinha, 1, 1, cab.length).setNumberFormat('@').setValues([linha]);
+    ddFormatoTexto_(sheet.getRange(numLinha, 1, 1, cab.length)).setValues([linha]);
     SpreadsheetApp.flush();
     return { ok: true, registro: salvo, versaoCache: versao };
   } finally {
@@ -413,7 +422,7 @@ function ddExcluirVarios_(filtros, diretos) {
       const manter = valores.slice(1).filter(l => String(l[0]) !== '' && !codigos[nomeAba][String(l[iChave])]);
       if (manter.length === valores.length - 1) return;
       sheet.getRange(2, 1, valores.length - 1, valores[0].length).clearContent();
-      if (manter.length) sheet.getRange(2, 1, manter.length, valores[0].length).setNumberFormat('@').setValues(manter);
+      if (manter.length) ddFormatoTexto_(sheet.getRange(2, 1, manter.length, valores[0].length)).setValues(manter);
     });
     SpreadsheetApp.flush();
     return { ok: true, versaoCache: versao, removidos };

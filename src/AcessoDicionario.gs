@@ -76,7 +76,7 @@ function acGravarTudo_(nome, lista) {
   const ultima = sheet.getLastRow();
   if (ultima > 1) sheet.getRange(2, 1, ultima - 1, sheet.getLastColumn()).clearContent();
   if (lista.length) {
-    sheet.getRange(2, 1, lista.length, cab.length).setNumberFormat('@')
+    ddFormatoTexto_(sheet.getRange(2, 1, lista.length, cab.length))
       .setValues(lista.map(o => cab.map(c => (o[c] === undefined || o[c] === null) ? '' : String(o[c]))));
   }
   SpreadsheetApp.flush();

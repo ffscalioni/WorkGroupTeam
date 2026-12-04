@@ -150,7 +150,7 @@ function valGravarRegras_(itens) {
     const iId = cab.indexOf('id'), iRegra = cab.indexOf('regraExec');
     if (iRegra === -1) throw new Error('A aba ' + s.CHECKS + ' está sem a coluna regraExec.');
     const coluna = valores.slice(1).map(l => [novos[String(l[iId])] !== undefined ? novos[String(l[iId])] : l[iRegra]]);
-    if (coluna.length) sheet.getRange(2, iRegra + 1, coluna.length, 1).setNumberFormat('@').setValues(coluna);
+    if (coluna.length) ddFormatoTexto_(sheet.getRange(2, iRegra + 1, coluna.length, 1)).setValues(coluna);
     SpreadsheetApp.flush();
     return { ok: true, versaoCache: versao, gravadas: itens.length };
   } finally {
@@ -419,11 +419,11 @@ function apiDDRegistrarValidacao(resumo) {
     }
     // PASSO 2: Planilha Google (Persistência Física)
     const cab = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(String);
-    sheet.getRange(sheet.getLastRow() + 1, 1, 1, cab.length).setNumberFormat('@')
+    ddFormatoTexto_(sheet.getRange(sheet.getLastRow() + 1, 1, 1, cab.length))
       .setValues([cab.map(c => registro[c] === undefined ? '' : String(registro[c]))]);
     if (issues.length) {
       const cabI = sheetIssues.getRange(1, 1, 1, sheetIssues.getLastColumn()).getValues()[0].map(String);
-      sheetIssues.getRange(sheetIssues.getLastRow() + 1, 1, issues.length, cabI.length).setNumberFormat('@')
+      ddFormatoTexto_(sheetIssues.getRange(sheetIssues.getLastRow() + 1, 1, issues.length, cabI.length))
         .setValues(issues.map(it => cabI.map(c => it[c] === undefined ? '' : String(it[c]))));
     }
     SpreadsheetApp.flush();
@@ -502,7 +502,7 @@ function apiDDTratarIssue(idIssue, dados) {
     const cab = valores[0].map(String);
     const linha = valores.findIndex((l, i) => i > 0 && String(l[0]) === id);
     if (linha === -1) throw new Error('Issue não encontrado na planilha: ' + id);
-    sheet.getRange(linha + 1, 1, 1, cab.length).setNumberFormat('@')
+    ddFormatoTexto_(sheet.getRange(linha + 1, 1, 1, cab.length))
       .setValues([cab.map((c, i) => issue[c] === undefined ? String(valores[linha][i]) : String(issue[c]))]);
     SpreadsheetApp.flush();
     return { ok: true, issue, versaoCache: versao };
