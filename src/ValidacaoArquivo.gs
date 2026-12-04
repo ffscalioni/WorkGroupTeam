@@ -24,7 +24,13 @@ const VAL_CONFIG = Object.freeze({
   PASTA_NOME: 'DD - Validações de Arquivos Regulatórios',
   PROP_PASTA: 'DD_VAL_PASTA_ID',
   HEADERS: ['id', 'dataHora', 'usuario', 'codReporte', 'arquivo', 'tamanhoBytes', 'dtBase', 'totalRegistros',
-    'regrasExecutadas', 'regrasComErro', 'regrasNaoExecutadas', 'totalOcorrencias', 'status', 'pdfUrl', 'pdfId'],
+    'regrasExecutadas', 'regrasComErro', 'regrasNaoExecutadas', 'totalOcorrencias', 'status', 'pdfUrl', 'pdfId',
+    // resultadoId: arquivo no Drive com o resultado completo (JSON compactado) para reabrir a validação na tela
+    'resultadoId'],
+  // Resultado completo na RAM do servidor (CacheService, em partes de 90 KB) por 6 horas
+  RAM_PREFIXO: 'DD_VALRES_',
+  RAM_PARTE: 90000,
+  RAM_MAX_PARTES: 30,
   // Tipos de regra executável da versão 1 (o motor fica em Dicionario.html)
   TIPOS: Object.freeze(['obrigatorio', 'dominio', 'regex', 'data', 'numero', 'tamanho', 'digitos', 'unico', 'manual']),
   STATUS: Object.freeze(['OK', 'FALHA', 'ALERTA', 'N/A', 'ERRO', 'NÃO EXECUTADA']),
@@ -267,16 +273,16 @@ function valNormalizarResumo_(r) {
     ids: (Array.isArray(x.ids) ? x.ids : []).slice(0, 20).map(i => texto_(i, 30)), nome: texto_(x.nome, 300), entidade: texto_(x.entidade, 60),
     fonte: texto_(x.fonte, 30), campo: texto_(x.campo, 200), atributo: texto_(x.atributo, 80), tipo: texto_(x.tipo, 60),
     prioridade: texto_(x.prioridade, 20), descricao: texto_(x.descricao, 600), nota: texto_(x.nota, 600), origem: texto_(x.origem, 30),
-    status: st(x.status), avaliados: num(x.avaliados), falhas: num(x.falhas),
+    regra: texto_(x.regra, 1500), status: st(x.status), avaliados: num(x.avaliados), falhas: num(x.falhas),
     exemplos: (Array.isArray(x.exemplos) ? x.exemplos : []).slice(0, VAL_CONFIG.MAX_EXEMPLOS).map(e => ({
       chave: valMascarar_(texto_((e || {}).chave, 200)), encontrado: valMascarar_(texto_((e || {}).encontrado, 200)), esperado: valMascarar_(texto_((e || {}).esperado, 200))
     }))
   }));
   const catalogo = (Array.isArray(r.catalogo) ? r.catalogo : []).slice(0, VAL_CONFIG.MAX_CATALOGO).map(x => ({
     dq: texto_(x.dq, 30), idCampo: texto_(x.idCampo, 30), status: st(x.status), categoria: texto_(x.categoria, 60), motivo: texto_(x.motivo, 300),
-    tipo: texto_(x.tipo, 60), descricao: texto_(x.descricao, 600), prioridade: texto_(x.prioridade, 20)
+    tipo: texto_(x.tipo, 60), descricao: texto_(x.descricao, 600), prioridade: texto_(x.prioridade, 20), origem: texto_(x.origem, 30)
   }));
-  const cdes = (Array.isArray(r.cdes) ? r.cdes : []).slice(0, 500).map(c => ({ id: texto_(c.id, 30), dado: texto_(c.dado, 200), atributo: texto_(c.atributo, 80), bloco: texto_(c.bloco, 80) }));
+  const cdes = (Array.isArray(r.cdes) ? r.cdes : []).slice(0, 500).map(c => ({ id: texto_(c.id, 30), dado: texto_(c.dado, 200), atributo: texto_(c.atributo, 80), bloco: texto_(c.bloco, 80), temDq: c.temDq === true }));
   const estrutura = (Array.isArray(r.estrutura) ? r.estrutura : []).slice(0, 50).map(e => ({
     item: texto_((e || {}).item, 200), ok: (e || {}).ok === true, detalhe: valMascarar_(texto_((e || {}).detalhe, 300))
   }));
@@ -289,7 +295,7 @@ function valNormalizarResumo_(r) {
   Object.keys(r.contagem || {}).slice(0, 50).forEach(c => { if (/^[A-Za-z0-9_]{1,40}$/.test(c)) contagem[c] = num(r.contagem[c]); });
   return {
     codReporte: texto_(r.codReporte, 20), nomeReporte: texto_(r.nomeReporte, 200), arquivo: texto_(r.arquivo, 200), remessa: texto_(r.remessa, 20),
-    tamanhoBytes: num(r.tamanhoBytes), dtBase: texto_(r.dtBase, 20), totalRegistros: num(r.totalRegistros), duracaoSeg: num(r.duracaoSeg),
+    tamanhoBytes: num(r.tamanhoBytes), dtBase: texto_(r.dtBase, 20), totalRegistros: num(r.totalRegistros), duracaoSeg: num(r.duracaoSeg), geradoEm: texto_(r.geradoEm, 30),
     contagem, estrutura, perimetro, kpis, cdes, catalogo, verificacoes
   };
 }
@@ -301,12 +307,33 @@ function valHtmlRelatorio_(v, meta) {
   const n = x => Number(x || 0).toLocaleString('pt-BR');
   const cls = { 'OK': 'OK', 'FALHA': 'FALHA', 'ALERTA': 'ALERTA', 'N/A': 'NA', 'ERRO': 'ERRO', 'NÃO EXECUTADA': 'NE' };
   const pill = s => '<span class="pill ' + (cls[s] || 'NE') + '">' + e(s) + '</span>';
-  const dims = {};
-  v.verificacoes.filter(x => ['OK', 'FALHA', 'ALERTA'].indexOf(x.status) > -1).forEach(x => {
-    const d = dims[x.tipo] = dims[x.tipo] || [0, 0];
-    d[0] += x.avaliados; d[1] += x.avaliados - x.falhas;
-  });
-  const linhasDim = Object.keys(dims).filter(d => dims[d][0]).map(d => '<tr><td>' + e(d) + '</td><td class="num">' + (dims[d][1] / dims[d][0] * 100).toFixed(1) + '%</td></tr>').join('');
+  // Mesmo gráfico de barras da tela: as 12 dimensões do RC18 sempre (ddcConformidadeDimensoes, bloco DD_COMUM); verde >= 95%, amarelo >= 80%, vermelho abaixo
+  const corPct = p => p >= 95 ? '#1f8a5b' : p >= 80 ? '#c27c0e' : '#c23b3b';
+  const barra = pct => '<table class="bar"><tr>' + (pct > 0 ? '<td style="width:' + pct.toFixed(1) + '%;background:' + corPct(pct) + '"></td>' : '') +
+    (pct < 100 ? '<td style="background:#eceff4"></td>' : '') + '</tr></table>';
+  const vazia = '<table class="bar"><tr><td style="background:#f1f3f7;border:1px dashed #cbd5e1"></td></tr></table>';
+  const linhasDim = ddcConformidadeDimensoes(v.verificacoes, v.catalogo).map(d => {
+    const rot = e(d.dimensao) + (d.rc18 ? '' : ' <small>(fora do RC18)</small>');
+    if (d.pct === null) return '<tr><td class="dimn" style="color:#8a93a6">' + rot + '</td><td class="dimb">' + vazia + '</td><td class="num dimp"><small>' + (d.situacao === 'sem-dq' ? 'sem DQ' : 'não exec.') + '</small></td></tr>';
+    return '<tr><td class="dimn">' + rot + '</td><td class="dimb">' + barra(d.pct) + '</td><td class="num dimp">' + d.pct.toFixed(1) + '%</td></tr>';
+  }).join('');
+  // Cartões de indicadores com as mesmas cores da tela
+  const cartao = (rotulo, valor, sub, cor) => '<td class="card"><div class="cl">' + rotulo + '</div><div class="cv" style="color:' + cor + '">' + valor + '</div><div class="cs">' + sub + '</div></td>';
+  const pctTxt = x => x.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const cartoes = '<table class="cards"><tr>' +
+    cartao('Conformidade das verificações', pctTxt(k.conformidade) + '%', n(k.totOk) + ' de ' + n(k.totAv) + ' registros avaliados', corPct(k.conformidade)) +
+    cartao('Cobertura dos DQs de CDE', k.nExec + '/' + k.nDqCde, 'executados (' + (k.nDqCde ? Math.round(k.nExec / k.nDqCde * 100) : 0) + '%) · ' + k.nCampos + ' campos CDE', '#1d2433') +
+    cartao('DQs CDE OK', k.ok, '+ ' + k.na + ' N/A (sem registros aplicáveis)', '#1f8a5b') +
+    cartao('DQs CDE com falha', k.falha, 'prioridade alta', '#c23b3b') +
+    cartao('DQs CDE em alerta', k.alerta, 'prioridade média/baixa', '#c27c0e') +
+    cartao('DQs CDE não executados', k.ne, 'fonte externa ou regra indefinida', '#5b6b8c') + '</tr></table>';
+  // Barra de cobertura da conformidade dos DQs (OK / N/A / falha / alerta / não executado), igual em proporção aos cartões
+  const totDq = k.ok + k.na + k.falha + k.alerta + k.ne;
+  const seg = (q, cor, rot) => q ? '<td style="width:' + (q / totDq * 100).toFixed(2) + '%;background:' + cor + '" title="' + rot + '"></td>' : '';
+  const barraDqs = totDq ? '<table class="bar stack"><tr>' + seg(k.ok, '#1f8a5b', 'OK') + seg(k.na, '#8a93a6', 'N/A') + seg(k.falha, '#c23b3b', 'Falha') +
+    seg(k.alerta, '#c27c0e', 'Alerta') + seg(k.ne, '#cbd5e1', 'Não executado') + '</tr></table><div class="leg">' +
+    [['#1f8a5b', 'OK', k.ok], ['#8a93a6', 'N/A', k.na], ['#c23b3b', 'Falha', k.falha], ['#c27c0e', 'Alerta', k.alerta], ['#cbd5e1', 'Não executado', k.ne]]
+      .map(x => '<span><i style="background:' + x[0] + '"></i>' + x[1] + ': <b>' + x[2] + '</b></span>').join('') + '</div>' : '';
   const linhasCde = v.cdes.map(c => {
     const q = v.catalogo.filter(x => x.idCampo === c.id);
     const ex = q.filter(x => ['OK', 'FALHA', 'ALERTA', 'N/A'].indexOf(x.status) > -1).length;
@@ -336,21 +363,26 @@ function valHtmlRelatorio_(v, meta) {
     '.pill,.chip{display:inline-block;padding:1px 6px;border-radius:8px;font-size:8.5px;font-weight:bold;color:#fff}' +
     '.OK{background:#1f8a5b}.FALHA{background:#c23b3b}.ALERTA{background:#c27c0e}.NA{background:#8a93a6}.ERRO{background:#000}.NE{background:#fff;color:#5b6b8c;border:1px dashed #5b6b8c}' +
     'table.inner{margin-top:4px} table.inner td,table.inner th{font-size:8.5px}' +
+    'table.cards{border-collapse:separate;border-spacing:6px 0;margin:0 -6px 8px} td.card{border:1px solid #d6dbe3;border-radius:8px;padding:8px;width:16.6%}' +
+    '.cl{font-size:8px;color:#6b7385;text-transform:uppercase;letter-spacing:.04em} .cv{font-size:19px;font-weight:bold;margin:2px 0} .cs{font-size:8.5px;color:#6b7385}' +
+    'table.bar{border-collapse:collapse;width:100%;height:10px} table.bar td{border:none;padding:0;height:10px;font-size:1px;line-height:1px}' +
+    'table.stack{height:12px;margin:4px 0} table.stack td{height:12px}' +
+    '.leg{font-size:8.5px;color:#6b7385;margin-bottom:6px} .leg span{margin-right:12px} .leg i{display:inline-block;width:8px;height:8px;margin-right:3px;border-radius:2px}' +
+    'td.dimn{width:150px;border:none;padding:4px 6px 4px 0} td.dimb{border:none;padding:4px 0} td.dimp{width:46px;border:none;padding:4px 0 4px 6px}' +
+    '.estr span{display:inline-block;margin:0 4px 4px 0;padding:2px 7px;border-radius:8px;font-size:8.5px;font-weight:bold}' +
+    '.estr .ok{background:#e3f4ec;color:#1f8a5b} .estr .no{background:#fbe5e5;color:#c23b3b}' +
+    '.box{border:1px solid #d6dbe3;border-radius:8px;padding:8px}' +
     '</style></head><body>' +
     '<div class="hd"><h1>Data Quality · ' + e(v.codReporte) + (v.nomeReporte ? ' — ' + e(v.nomeReporte) : '') + '</h1>' +
     '<div>Data-base <b>' + e(v.dtBase || '-') + '</b> · XML: ' + e(v.arquivo) + (v.remessa ? ' (remessa ' + e(v.remessa) + ')' : '') +
     ' · Registro ' + e(meta.id) + ' · ' + e(meta.dataHora) + ' · por ' + e(meta.usuario) + ' · Resultado: <b>' + e(meta.status) + '</b></div></div>' +
-    '<table class="kp"><tr>' +
-    '<td>Conformidade das verificações<br><b>' + k.conformidade.toFixed(1) + '%</b><br><small>' + n(k.totOk) + ' de ' + n(k.totAv) + ' registros avaliados</small></td>' +
-    '<td>Cobertura dos DQs de CDE<br><b>' + k.nExec + '/' + k.nDqCde + '</b><br><small>' + k.nCampos + ' campos CDE</small></td>' +
-    '<td>DQs CDE OK<br><b>' + k.ok + '</b><br><small>+ ' + k.na + ' N/A</small></td>' +
-    '<td>DQs CDE com falha<br><b>' + k.falha + '</b></td><td>DQs CDE em alerta<br><b>' + k.alerta + '</b></td>' +
-    '<td>DQs CDE não executados<br><b>' + k.ne + '</b></td></tr></table>' +
+    cartoes + barraDqs +
+    '<div class="estr">' + v.estrutura.map(x => '<span class="' + (x.ok ? 'ok' : 'no') + '">' + (x.ok ? '✓ ' : '✗ ') + e(x.item) + (x.ok ? '' : ': ' + e(x.detalhe)) + '</span>').join('') + '</div>' +
+    '<table><tr><td style="width:42%;border:none;padding:0 8px 0 0;vertical-align:top"><h2>Perímetro avaliado</h2><table>' +
+    v.perimetro.map(p => '<tr><td>' + e(p.rotulo) + '</td><td class="num">' + e(p.valor) + '</td></tr>').join('') +
+    '</table></td><td style="border:none;padding:0;vertical-align:top"><h2>Conformidade por dimensão de qualidade (12 dimensões da Resolução Conjunta nº 18)</h2><div class="box"><table>' + linhasDim + '</table></div></td></tr></table>' +
     '<h2>Estrutura do arquivo</h2><table><tr><th>Verificação</th><th>Situação</th><th>Detalhe</th></tr>' +
     v.estrutura.map(x => '<tr><td>' + e(x.item) + '</td><td>' + pill(x.ok ? 'OK' : 'FALHA') + '</td><td>' + e(x.detalhe) + '</td></tr>').join('') + '</table>' +
-    '<h2>Perímetro avaliado e conformidade por dimensão</h2><table><tr><td style="width:50%;border:none;padding:0 6px 0 0"><table>' +
-    v.perimetro.map(p => '<tr><td>' + e(p.rotulo) + '</td><td class="num">' + e(p.valor) + '</td></tr>').join('') +
-    '</table></td><td style="border:none;padding:0"><table><tr><th>Dimensão</th><th>% OK</th></tr>' + linhasDim + '</table></td></tr></table>' +
     '<h2>Cobertura por campo CDE</h2><table><tr><th>Status</th><th>Campo</th><th>Dado</th><th>Bloco</th><th>DQs</th><th>Executados</th><th>Regras do Dicionário</th></tr>' + linhasCde + '</table>' +
     '<h2>Resultado por verificação</h2><table><tr><th>Status</th><th>DQs</th><th>Critério</th><th>Entidade</th><th>Campo</th><th>Dimensão</th><th>Prioridade</th><th>Avaliados</th><th>Falhas</th><th>% OK</th></tr>' + linhas + '</table>' +
     '<h2>DQs não executados e motivo</h2>' + (linhasNe ? '<table><tr><th>Categoria</th><th>DQ</th><th>Campo</th><th>Regra no Dicionário</th><th>Motivo</th></tr>' + linhasNe + '</table>' : '<small>Todos os DQs de CDE foram executados.</small>') +
@@ -390,14 +422,20 @@ function apiDDRegistrarValidacao(resumo) {
   // PDF no Drive (pasta própria do módulo, criada no 1º uso e guardada nas Script Properties)
   const nomeBase = `${v.codReporte} - ${v.arquivo.replace(/\.[^.]+$/, '')} - ${meta.id}`.replace(/[\\/:*?"<>|]/g, '_');
   const pdf = Utilities.newBlob(valHtmlRelatorio_(v, meta), MimeType.HTML, nomeBase + '.html').getAs(MimeType.PDF).setName(nomeBase + '.pdf');
-  const arquivoPdf = valObterPasta_().createFile(pdf);
+  const pasta = valObterPasta_();
+  const arquivoPdf = pasta.createFile(pdf);
+  // Resultado completo (o mesmo que a tela mostra) para reabrir a validação pelo histórico
+  const jsonResultado = JSON.stringify(Object.assign({}, v, { geradoEm: v.geradoEm || meta.dataHora }));
+  const gz = Utilities.gzip(Utilities.newBlob(jsonResultado, 'application/json', nomeBase + '.json'), nomeBase + '.json.gz');
+  const arquivoResultado = pasta.createFile(gz);
+  valGuardarResultadoNaRam_(meta.id, gz);
 
   const registro = {
     id: meta.id, dataHora: meta.dataHora, usuario: meta.usuario, codReporte: v.codReporte, arquivo: v.arquivo,
     tamanhoBytes: String(v.tamanhoBytes), dtBase: v.dtBase, totalRegistros: String(v.totalRegistros),
     regrasExecutadas: String(v.kpis.nExec), regrasComErro: String(comErro.length),
     regrasNaoExecutadas: String(v.kpis.ne), totalOcorrencias: String(meta.totalOcorrencias),
-    status: meta.status, pdfUrl: arquivoPdf.getUrl(), pdfId: arquivoPdf.getId()
+    status: meta.status, pdfUrl: arquivoPdf.getUrl(), pdfId: arquivoPdf.getId(), resultadoId: arquivoResultado.getId()
   };
 
   // Um issue de data quality por verificação com falha (FALHA, ALERTA ou ERRO), pendente de tratamento
@@ -417,8 +455,13 @@ function apiDDRegistrarValidacao(resumo) {
       const listaIssues = valLerComCache_(VAL_CONFIG.ISSUES).concat(issues);
       versao = CacheManager.salvarEntidadePaginada(VAL_CONFIG.ISSUES, listaIssues, DD_CONFIG.VERSION_KEY);
     }
-    // PASSO 2: Planilha Google (Persistência Física)
-    const cab = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(String);
+    // PASSO 2: Planilha Google (Persistência Física) — colunas pelo nome; cria no fim as que faltam (ex.: resultadoId)
+    let cab = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(c => String(c).trim());
+    const faltam = VAL_CONFIG.HEADERS.filter(c => cab.indexOf(c) === -1);
+    if (faltam.length) {
+      sheet.getRange(1, cab.length + 1, 1, faltam.length).setValues([faltam]).setFontWeight('bold').setBackground('#0f172a').setFontColor('#ffffff');
+      cab = cab.concat(faltam);
+    }
     ddFormatoTexto_(sheet.getRange(sheet.getLastRow() + 1, 1, 1, cab.length))
       .setValues([cab.map(c => registro[c] === undefined ? '' : String(registro[c]))]);
     if (issues.length) {
@@ -431,6 +474,54 @@ function apiDDRegistrarValidacao(resumo) {
   } finally {
     lock.releaseLock();
   }
+}
+
+/* ===================== REABRIR UMA VALIDAÇÃO REGISTRADA ===================== */
+
+function valGuardarResultadoNaRam_(id, gz) {
+  try {
+    const b64 = Utilities.base64Encode(gz.getBytes());
+    const n = Math.ceil(b64.length / VAL_CONFIG.RAM_PARTE);
+    if (n > VAL_CONFIG.RAM_MAX_PARTES) return;
+    const partes = {};
+    for (let i = 0; i < n; i++) partes[VAL_CONFIG.RAM_PREFIXO + id + '_' + i] = b64.slice(i * VAL_CONFIG.RAM_PARTE, (i + 1) * VAL_CONFIG.RAM_PARTE);
+    partes[VAL_CONFIG.RAM_PREFIXO + id + '_n'] = String(n);
+    CacheService.getScriptCache().putAll(partes, 21600);
+  } catch (e) { console.warn('Resultado da validação fora da RAM: ' + e.message); }
+}
+
+function valLerResultadoDaRam_(id) {
+  const cache = CacheService.getScriptCache();
+  const n = Number(cache.get(VAL_CONFIG.RAM_PREFIXO + id + '_n') || 0);
+  if (!n) return null;
+  const chaves = [];
+  for (let i = 0; i < n; i++) chaves.push(VAL_CONFIG.RAM_PREFIXO + id + '_' + i);
+  const tudo = cache.getAll(chaves);
+  if (chaves.some(c => tudo[c] === undefined || tudo[c] === null)) return null;
+  return Utilities.newBlob(Utilities.base64Decode(chaves.map(c => tudo[c]).join('')), 'application/x-gzip');
+}
+
+/**
+ * Resultado completo de uma validação registrada, para a tela mostrar de novo os indicadores, gráficos e tabelas.
+ * Qualquer membro com acesso ao regulatório. Ordem de leitura: 1º RAM do servidor, 2º arquivo no Drive.
+ * @return {{registro: Object, resultado: string}} resultado em JSON (texto)
+ */
+function apiDDObterValidacao(idValidacao) {
+  const ctx = ddExigirAcesso_();
+  const id = String(idValidacao || '');
+  const registro = valLerComCache_().find(x => String(x.id) === id);
+  if (!registro) throw new Error('Validação ' + id + ' não encontrada.');
+  ddExigirReg_(ctx, registro.codReporte);
+  if (!registro.resultadoId) {
+    throw new Error('A validação ' + id + ' foi registrada antes de o resultado completo ser guardado: abra o PDF dela ou valide o arquivo de novo.');
+  }
+  let gz = valLerResultadoDaRam_(id);
+  if (!gz) {
+    try { gz = DriveApp.getFileById(registro.resultadoId).getBlob(); } catch (e) { throw new Error('O arquivo com o resultado da validação ' + id + ' não foi encontrado no Drive.'); }
+    gz.setContentType('application/x-gzip');
+    valGuardarResultadoNaRam_(id, gz);
+  }
+  return { registro, resultado: Utilities.ungzip(gz).getDataAsString('UTF-8') };
 }
 
 /* ============================ ISSUES DE DATA QUALITY ============================ */

@@ -24,7 +24,7 @@ const DD_CONFIG = Object.freeze({
   PROP_EXCLUIDOS: 'DD_EXCLUIDOS_',
   // Revisão dos cabeçalhos já aplicada numa planilha existente (ver ddGarantirColunas_)
   PROP_VERSAO_COLUNAS: 'DD_VERSAO_COLUNAS',
-  VERSAO_COLUNAS: 3,
+  VERSAO_COLUNAS: 4,
   // Versão própria do cache do Dicionário: gravar aqui não força recarga no Workgroup (e vice-versa)
   VERSION_KEY: 'HUB_V4_DD_VER',
   SHEETS: Object.freeze({
@@ -43,7 +43,8 @@ const DD_CONFIG = Object.freeze({
     DD_Campos: ['id', 'codReporte', 'reporte', 'bloco', 'dado', 'atributo', 'origem', 'sistemaFonte', 'campoOrigem', 'regra', 'definicao', 'cde', 'area',
       'dataOwner', 'ownerConfirmado', 'slo', 'reportOwner', 'statusAda', 'campoAda', 'origemAda', 'observacoes', 'idElemento', 'outrosRegs', 'evidencia', 'status'],
     // regraExec: regra executável (JSON) usada pela aba "Validar arquivo" (ver ValidacaoArquivo.gs)
-    DD_Quality_Checks: ['id', 'idCampo', 'codReporte', 'tipo', 'descricao', 'base', 'prioridade', 'origem', 'regraExec'],
+    // ativo: 'NAO' = inativo (não é executado nem aparece no resultado); vazio ou 'SIM' = ativo
+    DD_Quality_Checks: ['id', 'idCampo', 'codReporte', 'tipo', 'descricao', 'base', 'prioridade', 'origem', 'regraExec', 'ativo'],
     DD_Lineage: ['id', 'idCampo', 'codReporte', 'camada', 'ordem', 'sistema', 'tabela', 'coluna', 'descricao', 'fonte']
   })
 });
@@ -539,13 +540,25 @@ function apiDDExcluirRegulatorio(codReporte) {
   return ddExcluirVarios_(filtros, diretos);
 }
 
-/** Data quality check (texto descritivo) de um campo. Qualquer usuário do Dicionário com acesso ao regulatório. */
+/**
+ * Data quality check (texto descritivo) de um campo.
+ * Incluir: qualquer usuário do Dicionário com acesso ao regulatório.
+ * Alterar ou ativar/inativar um check existente: somente Gestor ou Admin.
+ */
 function apiDDSalvarCheck(check) {
   const ctx = ddExigirAcesso_();
   check = check || {};
   ddExigirReg_(ctx, check.codReporte);
   if (!/^DQ-[A-Za-z0-9-]{1,20}$/.test(String(check.id || ''))) throw new Error('Identificador do check inválido.');
   if (!texto_(check.descricao, 2000)) throw new Error('Descreva o data quality check.');
+  const existente = ddLerComCache_(DD_CONFIG.SHEETS.CHECKS).some(k => String(k.id) === String(check.id));
+  if (existente && !ddEhGestao_(ctx)) throw new Error('ACESSO NEGADO: alterar ou inativar um data quality check exige perfil ADMIN ou GESTOR no Dicionário.');
+  if (check.ativo !== undefined) {
+    check.ativo = String(check.ativo || '').toUpperCase();
+    if (['', 'SIM', 'NAO'].indexOf(check.ativo) === -1) throw new Error('Situação do check inválida (use SIM ou NAO).');
+  }
+  // A regra executável (JSON longo) só é gravada por apiDDSalvarRegraCheck; aqui ela só pode ser limpa
+  if (check.regraExec !== undefined && check.regraExec !== '') delete check.regraExec;
   return ddGravar_(DD_CONFIG.SHEETS.CHECKS, check);
 }
 

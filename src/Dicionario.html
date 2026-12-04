@@ -57,6 +57,11 @@
   .seta{align-self:center;padding:0 6px;color:var(--muted);font-size:16px}
   .chk{background:#fff;border:1px solid var(--border);border-left:4px solid var(--purple);border-radius:8px;padding:8px 10px;margin-bottom:6px}
   .chk .top{display:flex;justify-content:space-between;gap:8px;align-items:center;margin-bottom:3px}
+  .chk.inativo{border-left-color:#94a3b8;background:#f8fafc}
+  .chk.inativo>div:not(.top){color:#94a3b8;text-decoration:line-through}
+  .chk.editando{outline:2px solid var(--purple)}
+  .chk .acoes{display:flex;gap:4px;flex-shrink:0}
+  .chk .acoes button{padding:2px 8px}
   .cam{border:1px dashed #cbd5e1;border-radius:8px;padding:8px;background:#fff}
   .cam-t{font-size:10px;font-weight:800;text-transform:uppercase;color:var(--muted);margin-bottom:6px;letter-spacing:.04em}
   .cam-seta{text-align:center;color:var(--muted);font-size:13px;line-height:1.3}
@@ -78,6 +83,8 @@
   .vex{font-size:11.5px;margin-top:3px;word-break:break-word}
   .vex code{background:#fee2e2;color:#991b1b;padding:0 4px;border-radius:4px}
   .vestr{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+  #tbValidacoes tr.vlinha{cursor:pointer} #tbValidacoes tr.vlinha:hover td{background:#f1f5fb} #tbValidacoes tr.sel td{background:#e8f0fb;font-weight:600}
+  .vreg-aberta{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:#e8f0fb;border:1px solid #bcd3f0;border-radius:10px;padding:8px 12px;margin:10px 0;font-size:13px}
   .cmut{color:var(--muted)}
   textarea.json{font-family:Consolas,'Courier New',monospace;min-height:180px;font-size:12px}
   .dq-head{background:#004481;color:#fff;border-radius:10px;padding:12px 16px;margin-bottom:12px;display:flex;flex-direction:column;gap:3px}
@@ -93,6 +100,7 @@
   .dq-bar-row{display:grid;grid-template-columns:170px 1fr 60px;align-items:center;gap:10px;margin:6px 0}
   .dq-bar{background:#eceff4;border-radius:5px;height:12px;overflow:hidden;display:block} .dq-bar span{display:block;height:100%}
   .dq-g{background:#1f8a5b} .dq-w{background:#c27c0e} .dq-r{background:#c23b3b}
+  .dq-vazia>span:first-child{color:var(--muted)} .dq-vazia .dq-bar{background:repeating-linear-gradient(45deg,#eceff4,#eceff4 4px,#f6f7fa 4px,#f6f7fa 8px)} .dq-vazia .dq-num{color:var(--muted);font-size:11px}
   .dq-num{text-align:right;font-variant-numeric:tabular-nums} .dq-mono{font-family:Consolas,'Courier New',monospace;font-size:11.5px}
   .dq-id{display:inline-block;background:#eef2f8;border-radius:4px;padding:1px 5px;margin:1px;font-family:Consolas,'Courier New',monospace;font-size:11.5px}
   .dq-pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:10.5px;font-weight:700;color:#fff;white-space:nowrap}
@@ -491,6 +499,35 @@
   ];
   const DDC_PERIODOS = { DIARIA: 'Diária', SEMANAL: 'Semanal', QUINZENAL: 'Quinzenal', MENSAL: 'Mensal', TRIMESTRAL: 'Trimestral', SEMESTRAL: 'Semestral', ANUAL: 'Anual', EVENTO: 'Por evento' };
   const DDC_PAPEL_PESO = { '': 0, CONSULTA: 1, ENVIO: 2 };
+  /* As 12 dimensões de qualidade da informação da Resolução Conjunta nº 18/2025 (CMN/BCB), na ordem da norma */
+  const DDC_DIMENSOES_RC18 = ['Acessibilidade', 'Acurácia', 'Adaptabilidade', 'Clareza', 'Comparabilidade', 'Completude',
+    'Confiabilidade', 'Consistência', 'Integridade', 'Rastreabilidade', 'Relevância', 'Tempestividade'];
+  function ddcChaveDim(t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase(); }
+  /**
+   * Conformidade por dimensão para o gráfico (tela e PDF): as 12 do RC18 sempre, mesmo sem DQ,
+   * e depois os tipos cadastrados fora do RC18. pct = null quando nada foi avaliado.
+   * situacao: 'avaliada' | 'sem-dq' (nenhum check da dimensão) | 'nao-executada' (há checks, nenhum avaliou registros)
+   */
+  function ddcConformidadeDimensoes(verificacoes, catalogo) {
+    const mapa = {}, lista = [];
+    const item = (nome, rc18) => {
+      const ch = ddcChaveDim(nome);
+      if (!mapa[ch]) { mapa[ch] = { dimensao: nome, rc18, nDq: 0, avaliados: 0, ok: 0, pct: null, situacao: 'sem-dq' }; lista.push(mapa[ch]); }
+      return mapa[ch];
+    };
+    DDC_DIMENSOES_RC18.forEach(d => item(d, true));
+    (catalogo || []).forEach(x => { item(x.tipo || 'Outros', false).nDq++; });
+    (verificacoes || []).forEach(v => {
+      const d = item(v.tipo || 'Outros', false);
+      if (['OK', 'FALHA', 'ALERTA'].indexOf(v.status) === -1) return;
+      d.avaliados += Number(v.avaliados) || 0; d.ok += (Number(v.avaliados) || 0) - (Number(v.falhas) || 0);
+    });
+    lista.forEach(d => {
+      if (d.avaliados) { d.pct = d.ok / d.avaliados * 100; d.situacao = 'avaliada'; }
+      else d.situacao = d.nDq ? 'nao-executada' : 'sem-dq';
+    });
+    return lista.filter(d => d.rc18 || d.nDq || d.avaliados);
+  }
 
   function ddcLimparPasta(p) {
     return String(p || '').split('/').map(s => s.trim()).filter(Boolean).join('/');
@@ -794,6 +831,8 @@
   }
 
   /* ---------- ABA 2: campos, lineage e data quality ---------- */
+  /* id do data quality check em alteração no popup do campo */
+  let CHK_EDIT = '';
   function checksDoCampo(c) { return DD.checks.filter(k => k.idCampo === c.id); }
   function lineageDoCampo(c) {
     return (DD.lineage || []).filter(l => l.idCampo === c.id).sort((a, b) => Number(a.ordem) - Number(b.ordem));
@@ -851,6 +890,7 @@
     return prefixo + '-' + String(n).padStart(3, '0');
   }
   function abrirCampo(id, novo) {
+    if (campoSel !== id || novo) CHK_EDIT = '';
     campoSel = id;
     const rep = DD.regs.find(r => r.cod === $('fCampoRep').value);
     const c = novo ? { id: proximoId('DD', DD.campos), codReporte: rep ? rep.cod : '', reporte: rep ? rep.cod + ' — ' + rep.nome : '', cde: 'Não',
@@ -920,20 +960,27 @@
       ${novo ? '' : `
       <div class="sec-t">Data quality checks (${ks.length})</div>
       <div id="listaChecks">${ks.map(k => `
-        <div class="chk">
+        <div class="chk${checkAtivo(k) ? '' : ' inativo'}${CHK_EDIT === k.id ? ' editando' : ''}">
           <div class="top"><span><span class="bdg b-cde">${esc(k.tipo || 'Validação')}</span> <b>${esc(k.id)}</b>
-            ${k.prioridade ? `<span class="bdg ${k.prioridade === 'Alta' ? 'b-dan' : 'b-mut'}">${esc(k.prioridade)}</span>` : ''}</span>
-            ${DD.podeEditar ? `<button class="sec" data-del="${esc(k.id)}" style="padding:2px 8px">🗑️</button>` : ''}</div>
+            ${k.prioridade ? `<span class="bdg ${k.prioridade === 'Alta' ? 'b-dan' : 'b-mut'}">${esc(k.prioridade)}</span>` : ''}
+            ${checkAtivo(k) ? '' : '<span class="bdg b-mut" title="Não é executado na validação nem aparece no resultado">Inativo</span>'}</span>
+            ${DD.podeEditar ? `<span class="acoes">
+              <button class="sec" data-alternar="${esc(k.id)}" title="${checkAtivo(k) ? 'Inativar: a validação deixa de executar este check' : 'Ativar: a validação volta a executar este check'}">${checkAtivo(k) ? '⏸️ Inativar' : '▶️ Ativar'}</button>
+              <button class="sec" data-editar="${esc(k.id)}" title="Alterar tipo, prioridade e descrição">✏️ Alterar</button>
+              <button class="sec" data-del="${esc(k.id)}" title="Excluir">🗑️</button></span>` : ''}</div>
           <div>${esc(k.descricao)}</div>
           ${k.base || k.origem ? `<div class="mut" style="margin:4px 0 0">${k.base ? 'Base: ' + esc(k.base) + ' · ' : ''}Origem: ${esc(k.origem || '-')}</div>` : ''}
         </div>`).join('') || '<div class="mut">Nenhum data quality check cadastrado para este campo.</div>'}</div>
+      <div class="sec-t" id="k_titulo" style="font-size:12px">${CHK_EDIT ? 'Alterar o data quality check ' + esc(CHK_EDIT) : 'Novo data quality check'}</div>
       <div class="g2" style="margin-top:8px">
-        <div class="f"><label>Tipo / dimensão</label><select id="k_tipo">${['Completude', 'Unicidade', 'Acurácia', 'Consistência', 'Validade', 'Tempestividade', 'Integridade', 'Rastreabilidade'].map(t => `<option>${t}</option>`).join('')}</select></div>
+        <div class="f"><label>Tipo / dimensão</label><select id="k_tipo" title="Dimensões de qualidade da Resolução Conjunta nº 18/2025">${DDC_DIMENSOES_RC18.map(t => `<option>${t}</option>`).join('')}</select></div>
         <div class="f"><label>Prioridade</label><select id="k_prioridade"><option>Alta</option><option selected>Média</option><option>Baixa</option></select></div>
       </div>
       <div class="f" style="margin-bottom:8px"><label>Descrição do data quality check</label>
         <textarea id="k_descricao" placeholder="Descreva em texto o que este check valida e como..."></textarea></div>
-      <button class="pri" id="btnAddCheck">+ Adicionar data quality check</button>`}`;
+      <div style="display:flex;gap:8px">
+        <button class="pri" id="btnAddCheck">${CHK_EDIT ? '💾 Salvar alteração' : '+ Adicionar data quality check'}</button>
+        ${CHK_EDIT ? '<button class="sec" id="btnCancelarCheck">Cancelar</button>' : ''}</div>`}`;
     $('btnSalvarCampo').onclick = () => salvarCampo(c, novo);
     if ($('btnExcluirCampo')) $('btnExcluirCampo').onclick = () => excluirCampo(c);
     if (!novo) {
@@ -947,10 +994,26 @@
           abrirCampo(c.id); renderCampos();
         }
       };
-      $('btnAddCheck').onclick = () => adicionarCheck(c);
+      const emEdicao = CHK_EDIT && DD.checks.find(k => k.id === CHK_EDIT);
+      if (emEdicao) {
+        const selTipo = $('k_tipo');
+        if (emEdicao.tipo && !DDC_DIMENSOES_RC18.some(d => ddcChaveDim(d) === ddcChaveDim(emEdicao.tipo))) {
+          const o = document.createElement('option'); o.value = emEdicao.tipo; o.textContent = emEdicao.tipo + ' (fora do RC18)'; selTipo.appendChild(o);
+        }
+        selTipo.value = DDC_DIMENSOES_RC18.find(d => ddcChaveDim(d) === ddcChaveDim(emEdicao.tipo)) || emEdicao.tipo || 'Completude';
+        $('k_prioridade').value = emEdicao.prioridade || 'Média';
+        $('k_descricao').value = emEdicao.descricao || '';
+      } else CHK_EDIT = '';
+      $('btnAddCheck').onclick = () => emEdicao ? alterarCheck(c, emEdicao) : adicionarCheck(c);
+      if ($('btnCancelarCheck')) $('btnCancelarCheck').onclick = () => { CHK_EDIT = ''; abrirCampo(c.id); };
       $('listaChecks').onclick = ev => {
-        const idDel = ev.target.getAttribute && ev.target.getAttribute('data-del');
+        const alvo = ev.target.closest ? ev.target.closest('button') : null;
+        if (!alvo) return;
+        const idDel = alvo.getAttribute('data-del'), idAlt = alvo.getAttribute('data-alternar'), idEd = alvo.getAttribute('data-editar');
+        if (idAlt) return alternarCheck(c, idAlt);
+        if (idEd) { CHK_EDIT = idEd; abrirCampo(c.id); const t = $('k_descricao'); if (t) { t.focus(); t.scrollIntoView && t.scrollIntoView({ block: 'center' }); } return; }
         if (idDel && confirm('Excluir o data quality check ' + idDel + '?')) {
+          if (CHK_EDIT === idDel) CHK_EDIT = '';
           DD.checks = DD.checks.filter(k => k.id !== idDel);
           chamar('apiDDExcluirCheck', idDel);
           abrirCampo(c.id); renderCampos();
@@ -992,6 +1055,36 @@
     DD.lineage.push(passo);
     chamar('apiDDSalvarLineage', passo);
     abrirCampo(c.id); renderCampos();
+  }
+  /** Check ativo: vazio ou SIM. Inativo (NAO) não é executado na validação nem aparece no resultado. */
+  function checkAtivo(k) { return String(k.ativo || '').toUpperCase() !== 'NAO'; }
+  /** Campos do check enviados ao servidor (sem a regra executável, que tem gravação própria). */
+  function dadosCheck(k) {
+    return { id: k.id, idCampo: k.idCampo, codReporte: k.codReporte, tipo: k.tipo || '', descricao: k.descricao || '',
+             prioridade: k.prioridade || '', ativo: k.ativo || '' };
+  }
+  /** Ativa/inativa com um clique (tela primeiro, servidor em seguida). */
+  function alternarCheck(c, id) {
+    const k = DD.checks.find(x => x.id === id);
+    if (!k) return;
+    k.ativo = checkAtivo(k) ? 'NAO' : 'SIM';
+    chamar('apiDDSalvarCheck', dadosCheck(k));
+    abrirCampo(c.id); renderCampos();
+    toast(`${k.id} ${checkAtivo(k) ? 'ativado: volta a ser executado na validação' : 'inativado: não será executado na validação'}.`);
+  }
+  /** Altera tipo, prioridade e descrição. Se a descrição mudar, a regra executável gravada é limpa (era da descrição antiga). */
+  function alterarCheck(c, k) {
+    const descricao = $('k_descricao').value.trim();
+    if (!descricao) return alert('Descreva o data quality check.');
+    const mudouTexto = descricao !== String(k.descricao || '').trim();
+    if (mudouTexto && String(k.regraExec || '').trim() &&
+        !confirm(`A descrição de ${k.id} mudou. A regra executável gravada para ela será apagada e gerada de novo pela descrição nova (Gemini ou automática). Continuar?`)) return;
+    k.tipo = $('k_tipo').value; k.prioridade = $('k_prioridade').value; k.descricao = descricao;
+    const dados = dadosCheck(k);
+    if (mudouTexto) { k.regraExec = ''; dados.regraExec = ''; }
+    chamar('apiDDSalvarCheck', dados);
+    CHK_EDIT = '';
+    abrirCampo(c.id); renderCampos(); toast(`${k.id} alterado.`);
   }
   function adicionarCheck(c) {
     const descricao = $('k_descricao').value.trim();
@@ -1782,7 +1875,7 @@
   };
 
   const CHAVE_IA = 'DD_VAL_REGRAS_IA_V2', CHAVE_VALIDACOES = 'DD_HUB_V4_VALIDACOES', CHAVE_ISSUES = 'DD_HUB_V4_ISSUES';
-  const VAL = { arquivo: null, rodando: false, cancelar: false, resultado: null, validacoes: [], issues: [], iRepPref: '', regrasIA: {}, iaStatus: '', regras: [] };
+  const VAL = { arquivo: null, rodando: false, cancelar: false, resultado: null, validacoes: [], issues: [], iRepPref: '', regrasIA: {}, iaStatus: '', regras: [], registroAberto: null, resultadosAbertos: {} };
   let abaAtual = 'regs';
   try { VAL.regrasIA = JSON.parse(localStorage.getItem(CHAVE_IA) || '{}') || {}; } catch (e) {}
 
@@ -1851,9 +1944,10 @@
     if (!regras.length) return { motivo: 'regra descrita só em texto (precisa de revisão ou de dados externos ao arquivo)' };
     return { regra: regras.length === 1 ? regras[0] : regras };
   }
-  function checksCde(cod) {
+  /** Checks de CDE do reporte que entram na validação (os inativos ficam de fora). */
+  function checksCde(cod, comInativos) {
     const ids = new Set(DD.campos.filter(c => c.codReporte === cod && ehCde(c)).map(c => c.id));
-    return DD.checks.filter(k => k.codReporte === cod && ids.has(k.idCampo));
+    return DD.checks.filter(k => k.codReporte === cod && ids.has(k.idCampo) && (comInativos || checkAtivo(k)));
   }
   /** Regras dos checks de CDE do reporte, na ordem base › padrão do reporte › Gemini Nano › automática. */
   function montarRegras(cod) {
@@ -1887,10 +1981,11 @@
 
   function iniciarValidar() {
     const sel = $('vRep'), atual = sel.value;
-    const cods = unicos(DD.checks.map(k => k.codReporte)).filter(c => checksCde(c).length);
+    const cods = unicos(DD.checks.map(k => k.codReporte)).filter(c => checksCde(c, true).length);
     sel.innerHTML = cods.map(c => {
       const r = DD.regs.find(x => x.cod === c);
-      return `<option value="${esc(c)}">${esc(c)} — ${esc(r ? r.nome : '')} (${checksCde(c).length} checks de CDE)</option>`;
+      const inat = checksCde(c, true).length - checksCde(c).length;
+      return `<option value="${esc(c)}">${esc(c)} — ${esc(r ? r.nome : '')} (${checksCde(c).length} checks de CDE${inat ? ', ' + inat + ' inativo(s)' : ''})</option>`;
     }).join('') || '<option value="">Nenhum reporte com data quality checks de CDE</option>';
     sel.value = atual && cods.indexOf(atual) > -1 ? atual : (cods.indexOf('3040') > -1 ? '3040' : (cods[0] || ''));
     renderRegras(); renderValidacoes();
@@ -2172,7 +2267,7 @@
     if (!arq || !cod || VAL.rodando) return;
     const itens = montarRegras(cod);
     const verifs = montarVerificacoes(itens);
-    VAL.rodando = true; VAL.cancelar = false; VAL.resultado = null; VAL._encoding = ''; VAL._resto = ''; renderResultado(); mostrarProgresso(true);
+    VAL.rodando = true; VAL.cancelar = false; VAL.resultado = null; VAL.registroAberto = null; VAL._encoding = ''; VAL._resto = ''; renderResultado(); mostrarProgresso(true);
     // Arquivos de apoio citados nas regras: carregados antes (IndexedDB deste navegador ou servidor).
     // Sem o arquivo, as regras que o usam terminam como ERRO com o motivo.
     const apoio = {};
@@ -2224,15 +2319,14 @@
   function htmlRelatorio(r) {
     const k = r.kpis, cls = s => STATUS_CLASSE[s] || 'NE';
     const pill = s => `<span class="dq-pill ${cls(s)}">${esc(s)}</span>`;
-    const dims = {};
-    r.verificacoes.filter(v => ['OK', 'FALHA', 'ALERTA'].indexOf(v.status) > -1).forEach(v => {
-      const d = dims[v.tipo] = dims[v.tipo] || [0, 0];
-      d[0] += v.avaliados; d[1] += v.avaliados - v.falhas;
-    });
-    const barras = Object.keys(dims).filter(d => dims[d][0]).sort((a, b) => dims[a][1] / dims[a][0] - dims[b][1] / dims[b][0]).map(d => {
-      const pct = dims[d][1] / dims[d][0] * 100;
-      return `<div class="dq-bar-row"><span>${esc(d)}</span><span class="dq-bar"><span class="${pct >= 95 ? 'dq-g' : pct >= 80 ? 'dq-w' : 'dq-r'}" style="width:${pct.toFixed(1)}%"></span></span><span class="dq-num">${pct.toFixed(1)}%</span></div>`;
-    }).join('') || '<div class="cmut">Nenhuma verificação executada.</div>';
+    // As 12 dimensões do RC18 sempre aparecem (sem DQ = barra vazia), depois os tipos fora do RC18
+    const barras = ddcConformidadeDimensoes(r.verificacoes, r.catalogo).map(d => {
+      const pct = d.pct;
+      const rot = `${esc(d.dimensao)}${d.rc18 ? '' : ' <span class="cmut">(fora do RC18)</span>'}`;
+      const tit = d.situacao === 'avaliada' ? `${fmtN(d.ok)} de ${fmtN(d.avaliados)} registros OK · ${d.nDq} DQ(s)` : d.situacao === 'sem-dq' ? 'Nenhum data quality check cadastrado nesta dimensão' : `${d.nDq} DQ(s) cadastrado(s), nenhum avaliou registros`;
+      return `<div class="dq-bar-row${pct === null ? ' dq-vazia' : ''}" title="${esc(tit)}"><span>${rot}</span><span class="dq-bar">${pct === null ? '' : `<span class="${pct >= 95 ? 'dq-g' : pct >= 80 ? 'dq-w' : 'dq-r'}" style="width:${pct.toFixed(1)}%"></span>`}</span>` +
+        `<span class="dq-num">${pct === null ? (d.situacao === 'sem-dq' ? 'sem DQ' : 'não exec.') : pct.toFixed(1) + '%'}</span></div>`;
+    }).join('');
     const linhasCde = r.cdes.map(c => {
       const q = r.catalogo.filter(x => x.idCampo === c.id);
       const ex = q.filter(x => ['OK', 'FALHA', 'ALERTA', 'N/A'].indexOf(x.status) > -1).length;
@@ -2271,7 +2365,7 @@
       <div class="vestr">${r.estrutura.map(x => `<span class="bdg ${x.ok ? 'b-ok' : 'b-dan'}" title="${esc(x.detalhe)}">${x.ok ? '✓' : '✗'} ${esc(x.item)}${x.ok ? '' : ': ' + esc(x.detalhe)}</span>`).join('')}</div>
       <div class="dq-two">
         <div class="dq-card"><h4>Perímetro avaliado</h4><table class="dq-inner"><tbody>${r.perimetro.map(x => `<tr><td>${esc(x.rotulo)}</td><td class="dq-num">${esc(x.valor)}</td></tr>`).join('')}</tbody></table></div>
-        <div class="dq-card"><h4>Conformidade por dimensão de qualidade</h4>${barras}</div>
+        <div class="dq-card"><h4>Conformidade por dimensão de qualidade <span class="cmut">— 12 dimensões da Resolução Conjunta nº 18</span></h4>${barras}</div>
       </div>
       <div class="dq-card"><h4>Cobertura por campo CDE <span class="cmut">— passe o mouse nos códigos para ver a regra e o motivo</span></h4>
         <div class="tblwrap" style="max-height:420px"><table><thead><tr><th>Status</th><th>Campo</th><th>Dado</th><th>Bloco</th><th>DQs</th><th>Executados</th><th>Regras do Dicionário</th></tr></thead><tbody>${linhasCde}</tbody></table></div></div>
@@ -2285,13 +2379,18 @@
   function renderResultado() {
     const r = VAL.resultado;
     if (!r) { $('vResultado').innerHTML = ''; return; }
-    $('vResultado').innerHTML = htmlRelatorio(r) + `
+    const reg = VAL.registroAberto;
+    $('vResultado').innerHTML = (reg ? `<div class="vreg-aberta">📂 Validação registrada <b>${esc(reg.id)}</b> · ${esc(reg.dataHora)} · por ${esc(reg.usuario)} · resultado
+        <span class="bdg ${reg.status === 'Aprovado' ? 'b-ok' : 'b-dan'}">${esc(reg.status)}</span>
+        ${/^https:\/{2}/.test(reg.pdfUrl || '') ? ` · <a target="_blank" rel="noopener" href="${esc(reg.pdfUrl)}">abrir o PDF</a>` : ''}
+        <button class="sec" id="btnFecharValAberta" style="margin-left:auto;padding:2px 10px">✕ Fechar</button></div>` : '') + htmlRelatorio(r) + (reg ? '' : `
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0">
         <button class="pri" id="btnRegistrarVal" ${TEM_SERVIDOR ? '' : 'disabled'}>📄 Registrar validação e gerar PDF</button>
         <span class="vnota" id="vRegistroInfo">${TEM_SERVIDOR ? 'O PDF vai para a pasta "DD - Validações de Arquivos Regulatórios" no Drive e o registro para a aba DD_Validacoes.'
           : 'Modo demonstração: o registro e o PDF só funcionam publicado no Apps Script.'}</span>
-      </div>`;
-    $('btnRegistrarVal').onclick = registrarValidacao;
+      </div>`);
+    if ($('btnRegistrarVal')) $('btnRegistrarVal').onclick = registrarValidacao;
+    if ($('btnFecharValAberta')) $('btnFecharValAberta').onclick = ev => { ev.stopPropagation(); VAL.resultado = null; VAL.registroAberto = null; renderResultado(); renderValidacoes(); };
     // Clique numa linha do relatório (ou num código de DQ): abre o data quality check
     $('vResultado').onclick = ev => {
       if (ev.target.closest('details, a, button')) return;
@@ -2317,6 +2416,7 @@
     google.script.run
       .withSuccessHandler(res => {
         const reg = res.registro;
+        VAL.resultadosAbertos[reg.id] = VAL.resultado;
         VAL.validacoes.unshift(reg); salvarValidacoesLocal(); renderValidacoes();
         if (res.versaoCache) { DD.versaoCache = String(res.versaoCache); salvarCacheLocal(); }
         btn.innerText = '✓ Validação registrada';
@@ -2352,13 +2452,43 @@
   function renderValidacoes() {
     const cod = $('vRep').value;
     const lista = VAL.validacoes.filter(v => !cod || v.codReporte === cod);
-    $('tbValidacoes').innerHTML = lista.map(v => `<tr>
+    const aberta = VAL.registroAberto ? VAL.registroAberto.id : '';
+    $('tbValidacoes').innerHTML = lista.map(v => `<tr data-val="${esc(v.id)}" class="vlinha${v.id === aberta ? ' sel' : ''}" title="${v.resultadoId || VAL.resultadosAbertos[v.id] ? 'Clique para carregar o resultado completo na tela' : 'Registrada antes de o resultado completo ser guardado: abra o PDF'}">
       <td>${esc(v.dataHora)}</td><td>${esc(v.codReporte)}</td><td>${esc(v.arquivo)}</td><td>${esc(v.dtBase || '-')}</td>
       <td>${fmtN(v.totalRegistros)}</td><td>${esc(v.regrasComErro)}</td><td>${fmtN(v.totalOcorrencias)}</td>
       <td><span class="bdg ${v.status === 'Aprovado' ? 'b-ok' : 'b-dan'}">${esc(v.status)}</span></td><td>${esc(v.usuario)}</td>
       <td>${/^https:\/{2}/.test(v.pdfUrl || '') ? `<a target="_blank" rel="noopener" href="${esc(v.pdfUrl)}">📄 PDF</a>` : '-'}</td></tr>`).join('')
       || `<tr><td colspan="10" class="vazio">${TEM_SERVIDOR ? 'Nenhuma validação registrada' + (cod ? ' para este reporte' : '') + '.'
         : 'Modo demonstração: o histórico fica na planilha do Apps Script.'}</td></tr>`;
+  }
+
+  /**
+   * Reabre uma validação registrada: indicadores, gráficos, tabelas e ocorrências como logo depois de validar.
+   * Ordem: memória desta tela › servidor (RAM, com o arquivo no Drive de reserva).
+   */
+  function abrirValidacaoRegistrada(id) {
+    const reg = VAL.validacoes.find(v => v.id === id);
+    if (!reg || VAL.rodando) return;
+    const mostrar = r => {
+      VAL.resultado = r; VAL.registroAberto = reg;
+      renderResultado(); renderValidacoes();
+      const alvo = $('vResultado'); if (alvo.scrollIntoView) alvo.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+    if (VAL.resultadosAbertos[id]) return mostrar(VAL.resultadosAbertos[id]);
+    if (!TEM_SERVIDOR) return;
+    if (!reg.resultadoId) return alert(`A validação ${id} foi registrada antes de o resultado completo ser guardado. Abra o PDF dela ou valide o arquivo de novo.`);
+    $('vResultado').innerHTML = `<div class="vnota" style="margin:10px 0">Carregando a validação ${esc(id)}…</div>`;
+    google.script.run
+      .withSuccessHandler(res => {
+        let r;
+        try { r = JSON.parse(res.resultado); } catch (e) { $('vResultado').innerHTML = ''; return alert('O resultado guardado da validação ' + id + ' está ilegível.'); }
+        r.geradoEm = r.geradoEm || reg.dataHora;
+        ['verificacoes', 'catalogo', 'cdes', 'estrutura', 'perimetro'].forEach(c => { r[c] = r[c] || []; });
+        VAL.resultadosAbertos[id] = r;
+        mostrar(r);
+      })
+      .withFailureHandler(err => { $('vResultado').innerHTML = ''; alert('Não foi possível carregar a validação: ' + err.message); })
+      .apiDDObterValidacao(id);
   }
 
   /* ---------- ABA 2: envios (monitor de prazos e registro do arquivo enviado) ----------
@@ -3636,7 +3766,7 @@
     $('aba-campos').classList.toggle('hidden', aba !== 'campos');
     $('aba-validar').classList.toggle('hidden', aba !== 'validar');
     $('aba-issues').classList.toggle('hidden', aba !== 'issues');
-    if (aba === 'validar') { renderRegras(); verificarIA(); carregarValidacoes(); carregarCatalogoApoio(renderApoiosNaValidacao); }
+    if (aba === 'validar') { iniciarValidar(); verificarIA(); carregarValidacoes(); carregarCatalogoApoio(renderApoiosNaValidacao); }
     if (aba === 'issues') { renderIssues(); carregarIssues(); }
     if (aba === 'envios') renderEnvios();
   }
@@ -3646,6 +3776,11 @@
   ['fCampoRep', 'fCampoCde', 'fCampoOwner', 'fCampoAda'].forEach(id => $(id).addEventListener('change', renderCampos));
   $('fCampoBusca').addEventListener('input', renderCampos);
   $('tbRegs').addEventListener('click', ev => { const tr = ev.target.closest('tr[data-cod]'); if (tr) abrirReg(tr.getAttribute('data-cod')); });
+  $('tbValidacoes').addEventListener('click', ev => {
+    if (ev.target.closest('a')) return;
+    const tr = ev.target.closest('tr[data-val]');
+    if (tr) abrirValidacaoRegistrada(tr.getAttribute('data-val'));
+  });
   $('tbCampos').addEventListener('click', ev => { const tr = ev.target.closest('tr[data-id]'); if (tr) abrirCampo(tr.getAttribute('data-id')); });
   // Envios
   ['eArea', 'ePeriodo', 'eMeus'].forEach(id => $(id).addEventListener('change', renderEnvios));
@@ -3697,7 +3832,7 @@
   });
   $('btnNovoReg').addEventListener('click', () => abrirReg('', true));
   $('btnNovoCampo').addEventListener('click', () => abrirCampo('', true));
-  $('vRep').addEventListener('change', () => { VAL.resultado = null; renderResultado(); renderRegras(); renderValidacoes(); });
+  $('vRep').addEventListener('change', () => { VAL.resultado = null; VAL.registroAberto = null; renderResultado(); renderRegras(); renderValidacoes(); });
   $('vArquivo').addEventListener('change', ev => { VAL.arquivo = (ev.target.files && ev.target.files[0]) || null; VAL.resultado = null; renderResultado(); renderBotoesValidar(); });
   $('btnValidar').addEventListener('click', validarArquivo);
   $('btnCancelarVal').addEventListener('click', () => { VAL.cancelar = true; });
