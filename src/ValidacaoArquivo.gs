@@ -311,103 +311,129 @@ function valNormalizarResumo_(r) {
   };
 }
 
+/**
+ * Imagens 1×1 (PNG) de cada cor, esticadas com width/height: o conversor HTML→PDF do Drive imprime como o Chrome
+ * sem "gráficos de fundo" (background some), mas imagens sempre aparecem. Barras e marcadores usam estas imagens.
+ */
+const VAL_PDF_PX = {
+  verde: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQ74oGAAHQAQW3OXksAAAAAElFTkSuQmCC',
+  amarelo: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGO4skAcAAPXAYyxMbsyAAAAAElFTkSuQmCC',
+  vermelho: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGM4ZG0NAAL7ATlDFtJmAAAAAElFTkSuQmCC',
+  cinza: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGPomrwMAANuAcT7cN2sAAAAAElFTkSuQmCC',
+  trilha: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGN49vI9AAV3Ar+31cweAAAAAElFTkSuQmCC',
+  azul: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgcGkEAAENAMY2yAVCAAAAAElFTkSuQmCC',
+  neutro: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGM4ffUhAATwAoLSC4yKAAAAAElFTkSuQmCC'
+};
+
 /** PDF no mesmo formato do relatório da tela (e do relatório do script Python do 3040). */
 function valHtmlRelatorio_(v, meta) {
-  // O conversor HTML→PDF do Drive ignora fundo em <div>/<span> e em tabelas aninhadas: cores de fundo só em células
-  // de tabelas de primeiro nível (style + bgcolor); selos e chips usam a cor do texto.
   const e = valEscHtml_;
   const k = v.kpis;
   const n = x => Number(x || 0).toLocaleString('pt-BR');
-  const COR = { 'OK': '#1f8a5b', 'FALHA': '#c23b3b', 'ALERTA': '#c27c0e', 'N/A': '#8a93a6', 'ERRO': '#000000', 'NÃO EXECUTADA': '#5b6b8c' };
-  const cor = s => COR[s] || '#5b6b8c';
-  const fundo = c => 'background:' + c + '" bgcolor="' + c;
-  const celStatus = s => '<td style="' + fundo(cor(s)) + '" class="st"><b style="color:#ffffff">' + e(s) + '</b></td>';
-  const corPct = p => p >= 95 ? '#1f8a5b' : p >= 80 ? '#c27c0e' : '#c23b3b';
+  // Texto e imagem de cada situação (texto mais escuro que a barra para ler bem)
+  const TXT = { verde: '#1f8a5b', amarelo: '#a86b00', vermelho: '#c23b3b', cinza: '#6b7385', neutro: '#5b6b8c', azul: '#004481' };
+  const ST = { 'OK': 'verde', 'FALHA': 'vermelho', 'ALERTA': 'amarelo', 'N/A': 'cinza', 'ERRO': 'vermelho', 'NÃO EXECUTADA': 'neutro' };
+  const tom = s => ST[s] || 'neutro';
+  const img = (c, w, h) => '<img src="data:image/png;base64,' + VAL_PDF_PX[c] + '" style="width:' + w + ';height:' + h + 'px">';
+  const pontoImg = c => '<img class="pt" src="data:image/png;base64,' + VAL_PDF_PX[c] + '">';
+  const selo = s => '<span class="selo" style="color:' + TXT[tom(s)] + '">' + pontoImg(tom(s)) + e(s) + '</span>';
+  const tomPct = p => p >= 95 ? 'verde' : p >= 80 ? 'amarelo' : 'vermelho';
   const pctTxt = x => x.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-
-  // Cartões de indicadores com as mesmas cores da tela
-  const cartao = (rotulo, valor, sub, c) => '<td class="card"><div class="cl">' + rotulo + '</div><div class="cv" style="color:' + c + '">' + valor + '</div><div class="cs">' + sub + '</div></td>';
-  const cartoes = '<table class="cards"><tr>' +
-    cartao('Conformidade das verificações', pctTxt(k.conformidade) + '%', n(k.totOk) + ' de ' + n(k.totAv) + ' registros avaliados', corPct(k.conformidade)) +
-    cartao('Cobertura dos DQs de CDE', k.nExec + '/' + k.nDqCde, 'executados (' + (k.nDqCde ? Math.round(k.nExec / k.nDqCde * 100) : 0) + '%) · ' + k.nCampos + ' campos CDE', '#1d2433') +
-    cartao('DQs CDE OK', k.ok, '+ ' + k.na + ' N/A (sem registros aplicáveis)', '#1f8a5b') +
-    cartao('DQs CDE com falha', k.falha, 'prioridade alta', '#c23b3b') +
-    cartao('DQs CDE em alerta', k.alerta, 'prioridade média/baixa', '#c27c0e') +
-    cartao('DQs CDE não executados', k.ne, 'fonte externa ou regra indefinida', '#5b6b8c') + '</tr></table>';
-
-  // Barra empilhada com a situação dos DQs (cada segmento é uma célula colorida)
-  const totDq = k.ok + k.na + k.falha + k.alerta + k.ne;
-  const partes = [['#1f8a5b', 'OK', k.ok], ['#8a93a6', 'N/A', k.na], ['#c23b3b', 'Falha', k.falha], ['#c27c0e', 'Alerta', k.alerta], ['#cbd5e1', 'Não executado', k.ne]];
-  const barraDqs = totDq ? '<table class="barra"><tr>' + partes.filter(x => x[2]).map(x => '<td style="width:' + (x[2] / totDq * 100).toFixed(2) + '%;' + fundo(x[0]) + '"></td>').join('') + '</tr></table>' +
-    '<div class="leg">' + partes.map(x => '<b style="color:' + x[0] + '">■</b> ' + x[1] + ': <b>' + x[2] + '</b>').join('&nbsp;&nbsp;&nbsp;&nbsp;') + '</div>' : '';
-
-  // Conformidade por dimensão: uma tabela de 1º nível por dimensão (as 12 do RC18 sempre, depois as fora do RC18)
-  const BARRA = 66; // % da largura ocupada pela barra
-  const linhaDim = d => {
-    const rot = '<td class="dn"' + (d.pct === null ? ' style="color:#8a93a6"' : '') + '>' + e(d.dimensao) + (d.rc18 ? '' : ' <small>(fora do RC18)</small>') + '</td>';
-    let meio;
-    if (d.pct === null) meio = '<td style="width:' + BARRA + '%;' + fundo('#f1f3f7') + ';border:1px dashed #cbd5e1"></td>';
-    else {
-      const w = Math.max(0, Math.min(100, d.pct)) * BARRA / 100;
-      meio = (w > 0 ? '<td style="width:' + w.toFixed(2) + '%;' + fundo(corPct(d.pct)) + '"></td>' : '') +
-        (w < BARRA ? '<td style="width:' + (BARRA - w).toFixed(2) + '%;' + fundo('#e6e9ef') + '"></td>' : '');
-    }
-    const val = '<td class="dv">' + (d.pct === null ? '<small>' + (d.situacao === 'sem-dq' ? 'sem DQ' : 'não exec.') + '</small>' : '<b style="color:' + corPct(d.pct) + '">' + d.pct.toFixed(1) + '%</b>') + '</td>';
-    return '<table class="dim"><tr>' + rot + meio + val + '</tr></table>';
+  // Barra de percentual: trilha cinza + preenchimento verde (≥ 95%), amarelo (≥ 80%) ou vermelho
+  const barra = (pct, h) => {
+    const w = Math.max(0, Math.min(100, pct));
+    return '<div class="bar">' + (w > 0 ? img(tomPct(pct), w.toFixed(2) + '%', h) : '') + (w < 100 ? img('trilha', (100 - w).toFixed(2) + '%', h) : '') + '</div>';
   };
-  const graficoDim = ddcConformidadeDimensoes(v.verificacoes, v.catalogo).map(linhaDim).join('');
+
+  // Cartões de indicadores: sem borda, com faixa colorida no topo
+  const cartao = (rotulo, valor, sub, c) => '<td class="card">' + img(c, '100%', 3) + '<div class="cl">' + rotulo + '</div><div class="cv" style="color:' + TXT[c] + '">' + valor +
+    '</div><div class="cs">' + sub + '</div></td>';
+  const cartoes = '<table class="cards"><tr>' +
+    cartao('Conformidade das verificações', pctTxt(k.conformidade) + '%', n(k.totOk) + ' de ' + n(k.totAv) + ' registros avaliados', tomPct(k.conformidade)) +
+    cartao('Cobertura dos DQs de CDE', k.nExec + '/' + k.nDqCde, 'executados (' + (k.nDqCde ? Math.round(k.nExec / k.nDqCde * 100) : 0) + '%) · ' + k.nCampos + ' campos CDE', 'azul') +
+    cartao('DQs CDE OK', k.ok, '+ ' + k.na + ' N/A (sem registros aplicáveis)', 'verde') +
+    cartao('DQs CDE com falha', k.falha, 'prioridade alta', 'vermelho') +
+    cartao('DQs CDE em alerta', k.alerta, 'prioridade média/baixa', 'amarelo') +
+    cartao('DQs CDE não executados', k.ne, 'fonte externa ou regra indefinida', 'neutro') + '</tr></table>';
+
+  // Barra empilhada com a situação dos DQs
+  const totDq = k.ok + k.na + k.falha + k.alerta + k.ne;
+  const partes = [['verde', 'OK', k.ok], ['cinza', 'N/A', k.na], ['vermelho', 'Falha', k.falha], ['amarelo', 'Alerta', k.alerta], ['neutro', 'Não executado', k.ne]];
+  const barraDqs = totDq ? '<div class="bar stack">' + partes.filter(x => x[2]).map(x => img(x[0], (x[2] / totDq * 100).toFixed(2) + '%', 10)).join('') + '</div>' +
+    '<div class="leg">' + partes.map(x => pontoImg(x[0]) + x[1] + ' <b>' + x[2] + '</b>').join('&nbsp;&nbsp;&nbsp;&nbsp;') + '</div>' : '';
+
+  // Conformidade por dimensão (as 12 do RC18 sempre, depois as fora do RC18)
+  const linhaDim = d => {
+    const semDado = d.pct === null;
+    return '<tr><td class="dn"' + (semDado ? ' style="color:#9aa3b5"' : '') + '>' + e(d.dimensao) + (d.rc18 ? '' : ' <small>fora do RC18</small>') + '</td>' +
+      '<td class="db">' + (semDado ? '<div class="bar">' + img('trilha', '100%', 8) + '</div>' : barra(d.pct, 8)) + '</td>' +
+      '<td class="dv">' + (semDado ? '<small>' + (d.situacao === 'sem-dq' ? 'sem DQ' : 'não executada') + '</small>'
+        : '<b style="color:' + TXT[tomPct(d.pct)] + '">' + pctTxt(d.pct) + '%</b>') + '</td></tr>';
+  };
+  const graficoDim = '<table class="dim">' + ddcConformidadeDimensoes(v.verificacoes, v.catalogo).map(linhaDim).join('') + '</table>';
 
   const linhasCde = v.cdes.map(c => {
     const q = v.catalogo.filter(x => x.idCampo === c.id);
     const ex = q.filter(x => ['OK', 'FALHA', 'ALERTA', 'N/A'].indexOf(x.status) > -1).length;
     const pior = q.some(x => x.status === 'FALHA') ? 'FALHA' : q.some(x => x.status === 'ALERTA') ? 'ALERTA' : ex ? 'OK' : 'NÃO EXECUTADA';
-    return '<tr>' + celStatus(pior) + '<td class="nw">' + e(c.id) + '</td><td><b>' + e(c.dado) + '</b><br><small>' + e(c.atributo) + '</small></td><td>' + e(c.bloco) +
+    return '<tr><td class="st">' + selo(pior) + '</td><td class="nw mut">' + e(c.id) + '</td><td><b>' + e(c.dado) + '</b><br><small>' + e(c.atributo) + '</small></td><td>' + e(c.bloco) +
       '</td><td class="num">' + q.length + '</td><td class="num">' + ex + '</td><td>' +
-      q.map(x => '<b class="nw" style="color:' + cor(x.status) + '">' + e(x.dq) + '</b>').join(' &nbsp;') + '</td></tr>';
+      q.map(x => '<b class="nw" style="color:' + TXT[tom(x.status)] + '">' + e(x.dq) + '</b>').join(' &nbsp;') + '</td></tr>';
   }).join('');
   const ordem = { 'ERRO': 0, 'FALHA': 1, 'ALERTA': 2, 'OK': 3, 'N/A': 4, 'NÃO EXECUTADA': 5 };
   const linhas = v.verificacoes.slice().sort((a, b) => ordem[a.status] - ordem[b.status] || b.falhas - a.falhas).map(x => {
-    const pct = x.avaliados ? (x.avaliados - x.falhas) / x.avaliados * 100 : 0;
-    const ocorr = x.exemplos.length ? '<br><small><b>Ocorrências</b> (chave · encontrado · esperado):</small>' +
+    const pct = x.avaliados ? (x.avaliados - x.falhas) / x.avaliados * 100 : null;
+    const ocorr = x.exemplos.length ? '<div class="oc"><small><b>Ocorrências</b> (chave · encontrado · esperado)</small>' +
       x.exemplos.map(o => '<br><small>' + e(o.chave) + ' · ' + e(o.encontrado || '(vazio)') + ' · ' + e(o.esperado) + '</small>').join('') +
-      (x.falhas > x.exemplos.length ? '<br><small>… e mais ' + n(x.falhas - x.exemplos.length) + ' registro(s).</small>' : '') : '';
-    return '<tr>' + celStatus(x.status) + '<td class="nw">' + x.ids.map(e).join('<br>') + '</td><td><b>' + e(x.nome) + '</b>' +
+      (x.falhas > x.exemplos.length ? '<br><small>… e mais ' + n(x.falhas - x.exemplos.length) + ' registro(s).</small>' : '') + '</div>' : '';
+    return '<tr><td class="st">' + selo(x.status) + '</td><td class="nw mut">' + x.ids.map(e).join('<br>') + '</td><td><b>' + e(x.nome) + '</b>' +
       (x.descricao ? '<br><small>Dicionário: ' + e(x.descricao) + '</small>' : '') +
       (x.origem ? '<br><small>Regra: ' + e(x.origem) + (x.regra ? ' — ' + e(x.regra) : '') + '</small>' : '') +
       (x.nota ? '<br><small class="nota">' + e(x.nota) + '</small>' : '') + ocorr +
       '</td><td>' + e(x.campo || '—') + '<br><small>' + e(x.atributo) + '</small></td><td>' + e(x.tipo) + '</td><td>' + e(x.prioridade) +
-      '</td><td class="num">' + n(x.avaliados) + '</td><td class="num">' + n(x.falhas) + '</td><td class="num nw">' + pct.toFixed(1) + '%</td></tr>';
+      '</td><td class="num">' + n(x.avaliados) + '</td><td class="num">' + n(x.falhas) + '</td><td class="pc">' +
+      (pct === null ? '<small>—</small>' : '<b style="color:' + TXT[tomPct(pct)] + '">' + pctTxt(pct) + '%</b>' + barra(pct, 5)) + '</td></tr>';
   }).join('');
   const ne = v.catalogo.filter(x => x.status === 'NÃO EXECUTADA').sort((a, b) => a.categoria.localeCompare(b.categoria) || a.dq.localeCompare(b.dq));
-  const linhasNe = ne.map(x => '<tr><td>' + e(x.categoria) + '</td><td class="nw">' + e(x.dq) + '</td><td class="nw">' + e(x.idCampo) + '</td><td>' + e(x.descricao || '(sem descrição)') + '</td><td>' + e(x.motivo) + '</td></tr>').join('');
-  const estr = v.estrutura.map(x => '<b style="color:' + (x.ok ? '#1f8a5b' : '#c23b3b') + '">' + (x.ok ? '✓ ' : '✗ ') + e(x.item) + (x.ok ? '' : ': ' + e(x.detalhe)) + '</b>').join('&nbsp;&nbsp;&nbsp;');
+  const linhasNe = ne.map(x => '<tr><td>' + e(x.categoria) + '</td><td class="nw mut">' + e(x.dq) + '</td><td class="nw mut">' + e(x.idCampo) + '</td><td>' + e(x.descricao || '(sem descrição)') + '</td><td>' + e(x.motivo) + '</td></tr>').join('');
+  const estr = v.estrutura.map(x => '<span class="nw" style="color:' + (x.ok ? TXT.verde : TXT.vermelho) + '">' + (x.ok ? '✓ ' : '✗ ') + e(x.item) + (x.ok ? '' : ': ' + e(x.detalhe)) + '</span>').join('&nbsp;&nbsp;&nbsp; ');
+  const titulo = t => '<h2>' + t + '</h2>';
+  const tabela = (cab, corpo) => '<table class="t"><tr>' + cab.map(c => '<th' + (/^(DQs|Exec\.|Avaliados|Falhas|% OK)$/.test(c) ? ' class="num"' : '') + '>' + c + '</th>').join('') + '</tr>' + corpo + '</table>';
   return '<!DOCTYPE html><html><head><meta charset="UTF-8"><style>' +
-    'body{font-family:Arial,Helvetica,sans-serif;font-size:9px;color:#1d2433;margin:18px}' +
-    'h2{font-size:12px;margin:14px 0 6px;color:#004481;border-bottom:1px solid #cbd5e1;padding-bottom:3px}' +
-    'table{border-collapse:collapse;width:100%} th,td{border:1px solid #d6dbe3;padding:3px 5px;vertical-align:top;text-align:left}' +
-    'th{background:#f1f4f8;font-size:8px;text-transform:uppercase} .num{text-align:right} .nw{white-space:nowrap} small{color:#6b7385;font-size:8px} .nota{color:#7a4f00}' +
-    'td.st{width:62px;text-align:center;vertical-align:middle;font-size:8px;white-space:nowrap}' +
-    'table.hd td{border:none;padding:10px 12px;color:#ffffff} .hd1{font-size:15px;font-weight:bold} .hd2{font-size:9.5px}' +
-    'table.cards{border-collapse:separate;border-spacing:5px 0;margin:10px 0 8px} td.card{border:1px solid #d6dbe3;border-radius:8px;padding:7px;width:16.6%}' +
-    '.cl{font-size:7.5px;color:#6b7385;text-transform:uppercase} .cv{font-size:18px;font-weight:bold;margin:2px 0} .cs{font-size:8px;color:#6b7385}' +
-    'table.barra td{border:none;padding:0;height:11px;font-size:1px} .leg{font-size:8.5px;color:#6b7385;margin:4px 0 6px}' +
-    'table.dim{margin:0} table.dim td{border:none;height:9px;font-size:1px;padding:0} table.dim td.dn{width:24%;font-size:9px;padding:3px 6px 3px 0;height:auto} table.dim td.dv{width:10%;font-size:9px;text-align:right;padding:3px 0 3px 6px;height:auto}' +
-    'table.dim{border-bottom:3px solid #ffffff}' +
+    '*{-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
+    'body{font-family:Arial,Helvetica,sans-serif;font-size:9px;color:#1d2433;margin:22px 24px}' +
+    'h1{font-size:17px;color:#004481;margin:0 0 3px} .sub{font-size:9px;color:#6b7385}' +
+    'h2{font-size:11.5px;margin:18px 0 6px;color:#004481}' +
+    'table{border-collapse:collapse;width:100%} td,th{padding:5px 6px;vertical-align:top;text-align:left;border:0}' +
+    'table.t tr td{border-bottom:0.5px solid #e6e9ef} table.t th{font-size:7.5px;color:#6b7385;text-transform:uppercase;letter-spacing:.3px;font-weight:bold;border-bottom:0.75px solid #b8c2d1;padding-top:2px}' +
+    '.num{text-align:right} .nw{white-space:nowrap} .mut{color:#5b6b8c} small{color:#6b7385;font-size:8px} .nota{color:#8a5a00} .oc{margin-top:3px}' +
+    'td.st{width:78px;white-space:nowrap} .selo{font-size:7.5px;font-weight:bold;letter-spacing:.3px} img.pt{width:7px;height:7px;border-radius:4px;margin-right:4px;vertical-align:0}' +
+    'td.pc{width:64px;text-align:right;white-space:nowrap} td.pc .bar{margin-top:3px}' +
+    '.bar{font-size:0;line-height:0;white-space:nowrap;border-radius:4px;overflow:hidden} .bar img{display:inline-block;vertical-align:top}' +
+    'table.cards{border-collapse:separate;border-spacing:8px 0;margin:12px -8px 10px;width:auto} td.card{width:16.6%;padding:0 0 4px}' +
+    'td.card img{display:block;border-radius:2px;margin-bottom:6px} .cl{font-size:7px;color:#6b7385;text-transform:uppercase;letter-spacing:.3px;min-height:18px}' +
+    '.cv{font-size:20px;font-weight:bold;margin:2px 0} .cs{font-size:7.5px;color:#6b7385}' +
+    '.stack{margin-top:4px} .leg{font-size:8px;color:#6b7385;margin:6px 0 4px}' +
+    'table.dim td{padding:3.5px 0;vertical-align:middle} td.dn{width:26%;padding-right:10px} td.db{width:62%} td.dv{width:12%;text-align:right}' +
+    'td.dn small{color:#9aa3b5;font-size:7.5px}' +
+    '.rodape{margin-top:16px;border-top:0.5px solid #e6e9ef;padding-top:6px}' +
     '</style></head><body>' +
-    '<table class="hd"><tr><td style="' + fundo('#004481') + '"><div class="hd1">Data Quality · ' + e(v.codReporte) + (v.nomeReporte ? ' — ' + e(v.nomeReporte) : '') + '</div>' +
-    '<div class="hd2">Data-base <b>' + e(v.dtBase || '-') + '</b> · XML: ' + e(v.arquivo) + (v.remessa ? ' (remessa ' + e(v.remessa) + ')' : '') +
-    ' · Registro ' + e(meta.id) + ' · ' + e(meta.dataHora) + ' · por ' + e(meta.usuario) + ' · Resultado: <b>' + e(meta.status) + '</b></div></td></tr></table>' +
+    '<h1>Data Quality · ' + e(v.codReporte) + (v.nomeReporte ? ' — ' + e(v.nomeReporte) : '') + '</h1>' +
+    '<div class="sub">Data-base <b>' + e(v.dtBase || '-') + '</b> · XML: ' + e(v.arquivo) + (v.remessa ? ' (remessa ' + e(v.remessa) + ')' : '') +
+    ' · Registro ' + e(meta.id) + ' · ' + e(meta.dataHora) + ' · por ' + e(meta.usuario) + ' · Resultado: <b style="color:' + (meta.status === 'Aprovado' ? TXT.verde : TXT.vermelho) + '">' + e(meta.status) + '</b></div>' +
+    '<div style="margin-top:8px">' + img('azul', '100%', 2) + '</div>' +
     cartoes + barraDqs + '<div class="leg">' + estr + '</div>' +
-    '<h2>Conformidade por dimensão de qualidade (12 dimensões da Resolução Conjunta nº 18)</h2>' + graficoDim +
-    '<h2>Perímetro avaliado</h2><table>' +
-    v.perimetro.map(p => '<tr><td>' + e(p.rotulo) + '</td><td class="num">' + e(p.valor) + '</td></tr>').join('') + '</table>' +
-    '<h2>Estrutura do arquivo</h2><table><tr><th>Situação</th><th>Verificação</th><th>Detalhe</th></tr>' +
-    v.estrutura.map(x => '<tr>' + celStatus(x.ok ? 'OK' : 'FALHA') + '<td>' + e(x.item) + '</td><td>' + e(x.detalhe) + '</td></tr>').join('') + '</table>' +
-    '<h2>Cobertura por campo CDE</h2><table><tr><th>Status</th><th>Campo</th><th>Dado</th><th>Bloco</th><th>DQs</th><th>Exec.</th><th>Regras do Dicionário</th></tr>' + linhasCde + '</table>' +
-    '<h2>Resultado por verificação</h2><table><tr><th>Status</th><th>DQs</th><th>Critério</th><th>Campo</th><th>Dimensão</th><th>Prioridade</th><th>Avaliados</th><th>Falhas</th><th>% OK</th></tr>' + linhas + '</table>' +
-    '<h2>DQs não executados e motivo</h2>' + (linhasNe ? '<table><tr><th>Categoria</th><th>DQ</th><th>Campo</th><th>Regra no Dicionário</th><th>Motivo</th></tr>' + linhasNe + '</table>' : '<small>Todos os DQs de CDE foram executados.</small>') +
-    '<p><small>O arquivo foi lido apenas no navegador de quem validou; este relatório contém só o resumo e até ' + VAL_CONFIG.MAX_EXEMPLOS +
-    ' ocorrências por verificação, com CPF/CNPJ mascarados. Status: FALHA = prioridade Alta com ocorrências; ALERTA = prioridade Média/Baixa com ocorrências; N/A = nenhum registro aplicável.</small></p>' +
+    titulo('Conformidade por dimensão de qualidade <small>(12 dimensões da Resolução Conjunta nº 18)</small>') + graficoDim +
+    titulo('Perímetro avaliado') + '<table class="t">' +
+    v.perimetro.map(p => '<tr><td>' + e(p.rotulo) + '</td><td class="num"><b>' + e(p.valor) + '</b></td></tr>').join('') + '</table>' +
+    titulo('Estrutura do arquivo') + tabela(['Situação', 'Verificação', 'Detalhe'],
+      v.estrutura.map(x => '<tr><td class="st">' + selo(x.ok ? 'OK' : 'FALHA') + '</td><td>' + e(x.item) + '</td><td class="mut">' + e(x.detalhe) + '</td></tr>').join('')) +
+    titulo('Cobertura por campo CDE') + tabela(['Status', 'Campo', 'Dado', 'Bloco', 'DQs', 'Exec.', 'Regras do Dicionário'], linhasCde) +
+    titulo('Resultado por verificação') + tabela(['Status', 'DQs', 'Critério', 'Campo', 'Dimensão', 'Prioridade', 'Avaliados', 'Falhas', '% OK'], linhas) +
+    titulo('DQs não executados e motivo') + (linhasNe ? tabela(['Categoria', 'DQ', 'Campo', 'Regra no Dicionário', 'Motivo'], linhasNe) : '<small>Todos os DQs de CDE foram executados.</small>') +
+    '<p class="rodape"><small>O arquivo foi lido apenas no navegador de quem validou; este relatório contém só o resumo e até ' + VAL_CONFIG.MAX_EXEMPLOS +
+    ' ocorrências por verificação, com CPF/CNPJ mascarados. Status: FALHA = prioridade Alta com ocorrências; ALERTA = prioridade Média/Baixa com ocorrências; N/A = nenhum registro aplicável. ' +
+    'Barras: verde ≥ 95%, amarelo ≥ 80%, vermelho abaixo de 80%, cinza sem avaliação.</small></p>' +
     '</body></html>';
 }
 

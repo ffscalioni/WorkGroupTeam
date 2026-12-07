@@ -74,6 +74,15 @@
   .pas .fonte{font-size:10px;color:var(--muted);margin-top:2px}
   .vazio{color:var(--muted);padding:24px;text-align:center}
   #toast{position:fixed;bottom:18px;right:18px;background:#0f172a;color:#fff;padding:10px 16px;border-radius:10px;font-size:12.5px;display:none;z-index:9}
+  .gar-card{border:1px solid var(--border);border-radius:10px;background:#fff;padding:10px 12px;margin-bottom:10px}
+  .gar-card .gtop{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-weight:700}
+  .gar-card .gtop button{margin-left:auto}
+  .gar-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .gar-grid .w2{grid-column:span 2}
+  .gar-err{font-size:11.5px;color:var(--danger);margin-top:6px}
+  .gar-err.av{color:var(--warn)}
+  .gar-ok{font-size:11.5px;color:var(--ok);margin-top:6px}
+  #tbGar tr{cursor:pointer}
   .hidden{display:none!important}
   /* Aba "Validar arquivo" */
   .barra{height:8px;background:#e2e8f0;border-radius:999px;overflow:hidden;margin:4px 0}
@@ -185,6 +194,7 @@
   <button class="tab" data-aba="envios" title="Monitor de envios e registro do arquivo enviado">📬 Envios <span class="bdg b-dan hidden" id="nEnviosAtras"></span></button>
   <button class="tab" data-aba="campos" title="Campos, Lineage & Data Quality">🧬 Campos, Lineage & DQ</button>
   <button class="tab" data-aba="validar" title="Validar arquivo">🧪 Validar arquivo</button>
+  <button class="tab" data-aba="garantias" title="Preencher ou editar as garantias (Gar) do XML do 3040">🛡️ Garantias 3040</button>
   <button class="tab" data-aba="issues" title="Issues de data quality">🚩 Issues de DQ <span class="bdg b-dan hidden" id="nIssuesPend"></span></button>
 </div>
 
@@ -272,6 +282,28 @@
     </table></div>
   </div>
 
+  <!-- ABA: GARANTIAS DO 3040 (o XML é lido e gerado só neste navegador; nada vai ao servidor) -->
+  <div class="box hidden" id="aba-garantias">
+    <div class="filtros">
+      <div class="f" style="flex:1;min-width:240px"><label>XML do 3040 do mês (a completar)</label><input type="file" id="gArquivo" accept=".xml,.XML,text/xml"></div>
+      <div class="f" style="flex:1;min-width:240px"><label>XML de referência (opcional, ex.: mês anterior)</label><input type="file" id="gReferencia" accept=".xml,.XML,text/xml"></div>
+      <button class="sec" id="btnGarCopiar" disabled title="Copia as garantias da referência para as operações do mês que estão sem garantia (pelo IPOC; se não achar, pelo contrato)">⇣ Copiar garantias da referência</button>
+      <button class="pri" id="btnGarBaixar" disabled>⬇ Baixar XML com garantias</button>
+      <button class="sec" id="btnGarValidar" disabled title="Abre a aba Validar arquivo com o XML gerado">🧪 Validar o XML gerado</button>
+    </div>
+    <div class="vnota">O arquivo é lido e gerado <b>só neste navegador</b>. Só as operações alteradas são reescritas no XML gerado; todo o resto fica igual ao original (mesma codificação). Os combos trazem os Anexos 12, 47, 48 e 49 do leiaute SCR3040.</div>
+    <div class="kpis" id="kpisGar"></div>
+    <div class="filtros" id="gFiltros" style="display:none">
+      <div class="f" style="flex:1;min-width:220px"><label>Busca</label><input id="gBusca" placeholder="IPOC, contrato, cliente, modalidade, garantidor..."></div>
+      <div class="f"><label>Garantias</label><select id="gFiltro"><option value="">Todas as operações</option><option value="sem">Sem garantia</option><option value="com">Com garantia</option><option value="alt">Alteradas</option><option value="erro">Com erro</option><option value="aviso">Garantidor repetido sem Compart</option></select></div>
+      <div class="f"><label>Operação</label><select id="gSituacao"><option value="">Todas</option><option value="ativa" selected>Ativas</option><option value="saida">Com saída (Inf)</option></select></div>
+    </div>
+    <div class="tblwrap" style="max-height:560px"><table>
+      <thead><tr><th>Situação</th><th>Cliente</th><th>IPOC</th><th>Contrato</th><th>Mod.</th><th>Vencimento</th><th style="text-align:right">Valor contratado</th><th>Garantias</th></tr></thead>
+      <tbody id="tbGar"><tr><td colspan="8" class="vazio">Escolha o XML do 3040 do mês.</td></tr></tbody>
+    </table></div>
+  </div>
+
   <!-- ABA 4: ISSUES DE DATA QUALITY (um por verificação com falha em cada validação registrada) -->
   <div class="box hidden" id="aba-issues">
     <div class="kpis" id="kpisIssues"></div>
@@ -334,6 +366,7 @@
 <div class="modal hidden" id="mdApoio"><div class="modal-box" style="width:min(1000px,100%)"><div class="modal-top"><button type="button" data-fechar="mdApoio" title="Fechar (Esc)">✕</button></div><div class="det" id="detApoio"></div></div></div>
 <div class="modal hidden" id="mdDq"><div class="modal-box"><div class="modal-top"><button type="button" data-fechar="mdDq" title="Fechar (Esc)">✕</button></div><div class="det" id="detDq"></div></div></div>
 <div class="modal hidden" id="mdIssue"><div class="modal-box"><div class="modal-top"><button type="button" data-fechar="mdIssue" title="Fechar (Esc)">✕</button></div><div class="det" id="detIssue"></div></div></div>
+<div class="modal hidden" id="mdGar"><div class="modal-box" style="width:min(1080px,100%)"><div class="modal-top"><button type="button" data-fechar="mdGar" title="Fechar (Esc)">✕</button></div><div class="det" id="detGar"></div></div></div>
 <div id="toast"></div>
 
 <script>
@@ -1735,7 +1768,7 @@
       };
     }
 
-    return { mascarar, dataValida, ultimoDia, texto, compilar, rodar, normalizar, descrever, descreverV1, v1ParaV2, criarExecucao, criarLeitor, periodoApoio, periodoCasa, FUNCS: Object.keys(FUNCS) };
+    return { cpfOk, cnpjOk, mascarar, dataValida, ultimoDia, texto, compilar, rodar, normalizar, descrever, descreverV1, v1ParaV2, criarExecucao, criarLeitor, periodoApoio, periodoCasa, FUNCS: Object.keys(FUNCS) };
   })();
   /*VAL_MOTOR_FIM*/
 
@@ -1934,9 +1967,11 @@
       // Res. 4.966
       def('DQ-462 DQ-463', R('Carteira de provisão mínima preenchida e no Anexo 43 (C1–C5)', 'Res. 4966', 'Op', {
         filtro: ATIVA, teste: "ContInstFinRes4966.CartProvMin in anexo('cart_prov')", chave: 'IPOC', encontrado: 'ContInstFinRes4966.CartProvMin', esperado: 'C1..C5' }));
-      def('DQ-430', R('Perda acumulada informada (só pode faltar se não houver operações de crédito)', 'Res. 4966', 'ContInstFinRes4966', {
-        filtro: 'num(VlrContBr) > 0', teste: 'preenchido(VlrPerdaAcum)', chave: 'Op.IPOC', encontrado: 'VlrPerdaAcum', esperado: 'VlrPerdaAcum informado',
-        nota: "O leiaute marca VlrPerdaAcum como 'Não obrigatório' (preencher quando houver perda reconhecida). Confirmar a regra do Dicionário." }));
+      // Perda acumulada só é exigida quando o CONTRATOS_EM_SER traz VALOR PERDA > 0 (sem perda, VlrPerdaAcum pode faltar)
+      def('DQ-430', RCS('Perda acumulada informada quando o CONTRATOS_EM_SER tem VALOR PERDA > 0', {
+        filtro: `${ATIVA} && ${NO_CS} && num(${CS('VALOR PERDA')}) > 0`, teste: 'preenchido(ContInstFinRes4966.VlrPerdaAcum)',
+        encontrado: 'ContInstFinRes4966.VlrPerdaAcum', esperado: `='informado (VALOR PERDA ' + ${CS('VALOR PERDA')} + ')'`,
+        nota: 'Só valida as operações com VALOR PERDA > 0 no CONTRATOS_EM_SER; sem perda, VlrPerdaAcum pode faltar.' }));
       def('DQ-422 DQ-431 DQ-433 DQ-434 DQ-435 DQ-436 DQ-438 DQ-445', SEM_DESCRICAO);
       return p;
     })()
@@ -4003,6 +4038,366 @@
     document.querySelectorAll('.modal:not(.hidden)').forEach(m => fecharModal(m.id));
   });
 
+  const GAR_ANEXOS = {"a12":[{"tp":"01","desc":"Cessão de direitos creditórios","subs":[["01","duplicatas","",0],["02","cheques","",0],["03","fatura de cartão de crédito","",0],["04","aplicações financeiras – renda fixa","",1],["05","aplicações financeiras – renda variável","",1],["06","ações e debêntures","",1],["07","tributos e receitas orçamentárias","",0],["08","direitos sobre aluguéis","",0],["11","ouro","",0],["99","notas promissórias e outros direitos de crédito","",0]]},{"tp":"02","desc":"Caução","subs":[["01","duplicatas","",0],["02","cheques","",0],["03","fatura de cartão de crédito","",0],["04","aplicações financeiras – renda fixa","",1],["05","aplicações financeiras – renda variável","",1],["06","ações e debêntures","",1],["07","tributos e receitas orçamentárias","",0],["08","direitos sobre aluguéis","",0],["09","depósito de títulos emitidos pelas entidades de que trata o art. 23, incisos I e II, que atendam, cumulativamente, aos seguintes requisitos: (artigo 39, inciso III, alíneas a, b, c e d da Circular nº 3.644 de 2013, com nova redação dada pelo artigo 1º da Circular nº 3.714 de 2014) a) sejam mantidos na própria instituição ou custodiados em seu nome b) tenham por finalidade exclusiva a constituição de garantia para as operações a que se vinculem c) estejam sujeitos a movimentação, exclusivamente, por ordem da instituição depositária d) estejam imediatamente disponíveis para a instituição depositária, no caso de inadimplência do devedor ou de necessidade de realização da garantia prestada","",1],["10","depósitos à vista, depósitos a prazo, depósitos de poupança, em ouro ou em títulos públicos federais de que trata o art. 36, § 3º, inciso V - artigo 37, inciso VIII da Circular nº 3.644 de 2013","",1],["11","ouro","",0],["99","notas promissórias e outros direitos de crédito","",0]]},{"tp":"03","desc":"Penhor","subs":[["21","produtos agropecuários - com warrant","",0],["22","produtos agropecuários - sem warrant","",0],["23","equipamentos","",0],["24","veículos","",1],["25","imóveis","",1],["30","veículos (carros, motos e caminhões) com Chassi - SNG","Chassi",0],["31","outros veículos sem Chassi - SNG","",0],["32","imóveis residenciais urbanos","CNS (6 dígitos) + Matrícula do Imóvel (7 dígitos)",0],["33","imóveis residenciais não urbanos","CNS (6 dígitos) + Matrícula do Imóvel (7 dígitos)",0],["34","outros imóveis (terreno, imóvel comercial, galpão)","CNS (6 dígitos) + Matrícula do Imóvel (7 dígitos)",0],["35","bem imóvel autônomo (vaga de garagem, área de lazer)","",0],["50","civil","",0],["99","outros (bens móveis)","",0]]},{"tp":"04","desc":"Alienação Fiduciária","subs":[["23","equipamentos","",0],["24","veículos","",1],["26","imóveis residenciais","",1],["27","outros imóveis","",1],["28","Bens e direitos integrantes de patrimônio de afetação","",0],["30","veículos (carros, motos e caminhões) com Chassi - SNG","Chassi",0],["31","outros veículos sem Chassi - SNG","",0],["32","imóveis residenciais urbanos","CNS (6 dígitos) + Matrícula do Imóvel (7 dígitos)",0],["33","imóveis residenciais não urbanos","CNS (6 dígitos) + Matrícula do Imóvel (7 dígitos)",0],["34","outros imóveis (terreno, imóvel comercial, galpão)","CNS (6 dígitos) + Matrícula do Imóvel (7 dígitos)",0],["35","bem imóvel autônomo (vaga de garagem, área de lazer)","",0],["99","outros (bens móveis)","",0]]},{"tp":"05","desc":"Hipoteca","subs":[["62","outros graus","",0],["63","primeiro grau – imóveis residenciais","",1],["64","primeiro grau – outros tipos de imóveis","",1],["65","Primeiro Grau - bens e direitos integrantes de patrimônio de afetação","",0],["66","primeiro grau - imóveis residenciais urbanos","CNS (6 dígitos) + Matrícula do Imóvel (7 dígitos)",0],["67","primeiro grau - imóveis residenciais não urbanos","CNS (6 dígitos) + Matrícula do Imóvel (7 dígitos)",0],["68","primeiro grau - outros imóveis (terreno, imóvel comercial, galpão)","CNS (6 dígitos) + Matrícula do Imóvel (7 dígitos)",0],["69","primeiro grau - outros bens","",0]]},{"tp":"06","desc":"Operações garantidas pelo governo","subs":[["71","federal","CNPJ garantidor",0],["72","estadual ou distrital","CNPJ garantidor",0],["73","municipal","CNPJ garantidor",0],["74","garantia prestada pelo Tesouro Nacional ou pelo Banco Central do Brasil - artigo 37, inciso II da Circular nº 3.644, de 2013","",1]]},{"tp":"07","desc":"Outras garantias não fidejussórias","subs":[["99","outras","",0]]},{"tp":"08","desc":"Seguros ou garantia de outras entidades assemelhados","subs":[["81","seguro rural","",0],["82","Proagro","",0],["83","SBCE - Sociedade Brasileira de Crédito à Exportação","",0],["84","FCVS - Fundo de Compensação de Variações Salariais","",0],["85","apólices de crédito a exportação","",0],["86","fundo garantidor / de aval","CNPJ fundo garantidor",0],["87","CCR - Convênio de Créditos Recíprocos","",0],["88","FGPC - Fundo de Garantia p/ a Promoção da Competit.","",0],["89","FGTS - Fundo de Garantia do Tempo de Serviço","",0],["90","FGI - Fundo Garantidor para Investimentos","",0],["91","governos centrais de jurisdições estrangeiras, bancos centrais, organismos multilaterais ou Entidades Multilaterais de Desenvolvimento (EMD)","",0],["99","outros seguros e assemelhados","",0]]},{"tp":"09","desc":"Garantia fidejussória","subs":[["01","pessoa física","CPF",0],["02","pessoa jurídica","CNPJ",0],["03","pessoa física no exterior","Identificador",0],["04","pessoa jurídica no exterior","Identificador",0]]},{"tp":"10","desc":"Bens arrendados","subs":[["01","Veículos automotores","",1],["02","Outros bens","",0],["03","veículos (carros, motos e caminhões) com Chassi - SNG","Chassi",0],["04","outros veículos sem Chassi - SNG","",0],["05","imóveis","CNS (6 dígitos) + Matrícula do Imóvel (7 dígitos)",0]]},{"tp":"11","desc":"Garantias internacionais","subs":[["01","Mitigadoras","",1],["02","Não Mitigadoras","",1]]},{"tp":"12","desc":"Operações garantidas por outras entidades","subs":[["01","Entidades Multilaterais de Desenvolvimento (EMD) - artigo 37, inciso III da Circular nº 3.644 de 2013","",1],["02","garantia prestada por fundos ou quaisquer outros mecanismos de cobertura do risco de crédito instituídos pela Constituição Federal ou lei federal, por lei do Distrito Federal, estadual ou municipal, ou criados por organismos oficiais ou privados, desde que os recursos garantidores das operações estejam disponíveis ou aplicados em ativos de liquidez imediata e segregados em montante equivalente ao das garantias prestadas pelos referidos fundos ou mecanismos, de modo a cobrir, de imediato, eventual inadimplência por parte do respectivo tomador - artigo 37, inciso V da Circular nº 3.644 de 2013","",1],["03","garantia prestada pelo FGPC, criado pela Lei nº 9.531, de 10 de dezembro de 1997, a operações de financiamento realizadas por instituições financeiras, inclusive pelo BNDES, com recursos próprios e da Finame - artigo 37, inciso VI da Circular nº 3.644 de 2013","",1],["04","garantia prestada por fundos com as seguintes características, cumulativamente: (artigo 39, inciso II da Circular nº 3.644 de 2013) a) tenham por finalidade, alternativa ou cumulativamente, garantir o risco em operações de crédito, direta ou indiretamente b) sejam criados, administrados, geridos e representados judicial e extrajudicialmente por instituição financeira controlada, direta ou indiretamente, pela União, exceto aqueles enquadrados no art. 37 c) limitem o montante das garantias prestadas (alavancagem limitada), de forma a resguardar, mesmo em situações de elevada inadimplência, o patrimônio do fundo d) caso prevejam limitação para a cobertura da inadimplência suportada pelo fundo (stop-loss), estabeleçam os respectivos limites de maneira a permitir a efetiva mitigação do risco de crédito das operações garantidas","",1]]},{"tp":"13","desc":"Acordos de Compensação","subs":[["01","acordos para a compensação e liquidação de obrigações no âmbito do SFN, nos termos da Resolução nº 3.263, de 2005 - artigo 37, inciso IV da Circular nº 3.644 de 2013","",1]]},{"tp":"14","desc":"Ativos financeiros e Valores Mobiliários","subs":[["01","depósito à vista, poupança, ativos financeiros Renda Fixa emitidos por instituições financeiras (Exemplos: CDB, CCB, NC, LC, LF, DI, LCI, LCA, LIG)","",0],["02","outros ativos financeiros emitidos por instituições financeiras (Exemplo: COE)","",0],["03","valores mobiliários Renda Fixa (Exemplos: Debêntures, Cotas de Fundos de RF, CRI, CRA, CPR)","",0],["04","valores mobiliários Renda Variável (Exemplos: Ações, Cotas de Fundos de Ações, Fundo Imobiliário)","",0],["05","outros ativos ou valores mobiliários","",0],["06","título público federal","",0]]}],"a47":[["01","Normal (performado)"],["02","Garantia a performar"],["03","Honrada"],["04","Irrecuperável/Perdida"],["05","Substituída"],["06","Garantia liberada"]],"a48":[["01","Valor nominal da garantia"],["02","Percentual de cobertura da garantia"]],"a49":[["01","Garantia compartilhada na própria ES"],["02","Garantia estendida"],["03","Garantia superveniente"]]};
+
+  /* ---------- GARANTIAS 3040: preencher ou editar os <Gar> das operações (XML lido e gerado só neste navegador) ---------- */
+  // Ordem dos atributos de <Gar> no leiaute SCR3040
+  const GAR_ATRS = ['SitGar', 'Tp', 'Ident', 'TpVlrGar', 'PercGar', 'VlrOrig', 'VlrData', 'PercData', 'DtReav', 'Compart'];
+  const GAR = { nome: '', bytes: null, texto: '', enc: '', umByte: false, bom: false, eol: '\n', ops: [], ref: null, refNome: '', aberta: -1, rascunho: null, baixado: true };
+  const GAR_SUB = {};
+  GAR_ANEXOS.a12.forEach(t => t.subs.forEach(s => { GAR_SUB[t.tp + s[0]] = { tipo: t.desc, desc: s[1], ident: s[2], desc2026: !!s[3] }; }));
+  const garCorta = (t, n) => t.length > n ? t.slice(0, n - 1) + '…' : t;
+  const garRotuloTp = c => GAR_SUB[c] ? c + ' - ' + GAR_SUB[c].tipo + ': ' + GAR_SUB[c].desc : c;
+  function garDesc(lista, c) { const x = lista.find(y => y[0] === c); return x ? x[1] : ''; }
+
+  function garEntDec(t) {
+    return String(t).replace(/&(#x[0-9a-f]+|#\d+|lt|gt|quot|apos|amp);/gi, (m, g) => {
+      const k = g.toLowerCase();
+      if (k[0] === '#') return String.fromCharCode(k[1] === 'x' ? parseInt(k.slice(2), 16) : Number(k.slice(1)));
+      return { lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' }[k];
+    });
+  }
+  const garEntEsc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  function garAtributos(t) {
+    const o = {}, re = /([A-Za-z_][\w.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+    let m;
+    while ((m = re.exec(t))) o[m[1]] = garEntDec(m[2] !== undefined ? m[2] : m[3]);
+    return o;
+  }
+  const GAR_RE_TAG = /[ \t]*<Gar\b([^>]*?)(?:\/>|>[\s\S]*?<\/Gar>)[ \t]*(\r?\n)?/g;
+  const garLimpa = g => { const o = {}; Object.keys(g).forEach(k => { const v = String(g[k] === undefined || g[k] === null ? '' : g[k]).trim(); if (v !== '') o[k] = v; }); return o; };
+  const garIgual = (a, b) => JSON.stringify(a.map(garLimpa)) === JSON.stringify(b.map(garLimpa));
+
+  /** Decodifica pelo encoding da declaração XML. Single-byte (ISO-8859-1/Windows-1252/ASCII): 1 caractere = 1 byte. */
+  function garDecodificar(buf) {
+    const bytes = new Uint8Array(buf);
+    const cab = new TextDecoder('iso-8859-1').decode(bytes.subarray(0, 300));
+    const m = /encoding\s*=\s*["']([^"']+)["']/i.exec(cab);
+    let enc = (m ? m[1] : 'utf-8').toLowerCase();
+    const bom = bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF;
+    const umByte = /^(iso-8859-1|iso8859-1|latin-?1|l1|windows-1252|cp1252|us-ascii|ascii)$/.test(enc);
+    if (!umByte && !/^utf-?8$/.test(enc)) throw new Error('Codificação ' + enc + ' não suportada para gerar o XML (use ISO-8859-1 ou UTF-8).');
+    const texto = umByte ? new TextDecoder('windows-1252').decode(bytes) : new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    return { bytes, texto, enc, umByte, bom };
+  }
+
+  /** Lê as operações com posição no texto, cliente, situação (ativa/saída) e as garantias. */
+  function garLerOps(texto) {
+    const ops = [], re = /<(Cli|Op)\b([^>]*?)(\/?)>/g;
+    let m, cli = {};
+    while ((m = re.exec(texto))) {
+      if (m[1] === 'Cli') { cli = garAtributos(m[2]); continue; }
+      const a = garAtributos(m[2]), ini = m.index, abreFim = re.lastIndex, auto = m[3] === '/';
+      let fim = abreFim, corpo = '';
+      if (!auto) {
+        const f = texto.indexOf('</Op>', abreFim);
+        if (f < 0) throw new Error('Operação sem </Op> (IPOC ' + (a.IPOC || '?') + ').');
+        corpo = texto.slice(abreFim, f); fim = f + 5; re.lastIndex = fim;
+      }
+      const gars = [];
+      corpo.replace(GAR_RE_TAG, (x, at) => { gars.push(garAtributos(at)); return x; });
+      ops.push({ i: ops.length, ini, abreFim, fim, auto, a, cli: { Cd: cli.Cd || '', Tp: cli.Tp || '' }, ativa: !/<Inf\b/.test(corpo), garsOrig: gars, gars: gars.map(g => Object.assign({}, g)) });
+    }
+    return ops;
+  }
+
+  /** Erros (bloqueiam) e avisos de uma garantia, pelo leiaute e pelas regras DQ-219 a DQ-224. */
+  function garValidar(g) {
+    const e = [], av = [], v = k => String(g[k] === undefined ? '' : g[k]).trim();
+    const n19 = x => /^\d{1,17}(\.\d{1,2})?$/.test(x), n52 = x => /^\d{1,3}(\.\d{1,2})?$/.test(x);
+    const tp = v('Tp'), sub = GAR_SUB[tp];
+    if (!tp) e.push('Tipo/subtipo é obrigatório (Anexo 12).');
+    else if (!sub) e.push('Tipo/subtipo ' + tp + ' não existe no Anexo 12.');
+    else if (sub.desc2026) av.push('Subtipo ' + tp + ' descontinuado a partir da data-base maio/2026.');
+    if (!v('SitGar')) e.push('Situação da garantia é obrigatória (Anexo 47).');
+    else if (!garDesc(GAR_ANEXOS.a47, v('SitGar'))) e.push('Situação ' + v('SitGar') + ' não existe no Anexo 47.');
+    if (!v('TpVlrGar')) e.push('Tipo de valor é obrigatório (Anexo 48).');
+    else if (!garDesc(GAR_ANEXOS.a48, v('TpVlrGar'))) e.push('Tipo de valor ' + v('TpVlrGar') + ' não existe no Anexo 48.');
+    if (v('TpVlrGar') === '01' && !(n19(v('VlrOrig')) && Number(v('VlrOrig')) > 0)) e.push('Valor original (N19,2 > 0) é obrigatório quando o tipo de valor é 01.');
+    if (v('TpVlrGar') === '02' && !(n52(v('PercGar')) && Number(v('PercGar')) > 0 && Number(v('PercGar')) <= 100)) e.push('Percentual (0 < % ≤ 100, N5,2) é obrigatório quando o tipo de valor é 02.');
+    if (v('VlrOrig') && !n19(v('VlrOrig'))) e.push('Valor original fora do formato N19,2 (ex.: 1500000.00).');
+    if (v('PercGar') && !(n52(v('PercGar')) && Number(v('PercGar')) <= 100)) e.push('Percentual fora do formato N5,2 (até 100).');
+    if (v('VlrData') && !n19(v('VlrData'))) e.push('Valor reavaliado fora do formato N19,2.');
+    if (v('PercData') && !(n52(v('PercData')) && Number(v('PercData')) <= 100)) e.push('Percentual reavaliado fora do formato N5,2 (até 100).');
+    if (v('DtReav') && !VALX.dataValida(v('DtReav'))) e.push('Data de reavaliação inválida (AAAA-MM-DD).');
+    if ((v('VlrData') || v('PercData')) && !v('DtReav')) av.push('Informe a data da reavaliação junto com o valor/percentual reavaliado.');
+    if (v('Compart') && !garDesc(GAR_ANEXOS.a49, v('Compart'))) e.push('Compartilhamento ' + v('Compart') + ' não existe no Anexo 49.');
+    const id = v('Ident');
+    if (id.length > 21) e.push('Identificação com mais de 21 posições.');
+    if (sub && sub.ident === 'CPF' && !VALX.cpfOk(id)) e.push('Identificação deve ser o CPF do garantidor (11 dígitos, válido).');
+    if (sub && /CNPJ/.test(sub.ident) && !VALX.cnpjOk(id)) e.push('Identificação deve ser o CNPJ (14 dígitos, válido).');
+    if (sub && sub.ident && !id) e.push('Identificação obrigatória para este subtipo: ' + sub.ident + '.');
+    if (sub && /CNS/.test(sub.ident) && id && !/^\d{13}$/.test(id)) av.push('Para imóveis: CNS (6 dígitos) + matrícula (7 dígitos).');
+    return { e, av };
+  }
+  const garErrosOp = op => op.gars.reduce((t, g) => t + garValidar(g).e.length, 0);
+  const garAlterada = op => !garIgual(op.gars, op.garsOrig);
+  /** DQ-223: em quantas operações cada garantidor/bem (Ident) aparece. Com o popup aberto, conta o rascunho da operação aberta. */
+  function garOpsPorIdent() {
+    const aberto = GAR.rascunho && !$('mdGar').classList.contains('hidden'), m = {};
+    GAR.ops.forEach((op, i) => {
+      const gars = aberto && i === GAR.aberta ? GAR.rascunho : op.gars;
+      new Set(gars.map(g => String(g.Ident || '').trim()).filter(Boolean)).forEach(id => { m[id] = (m[id] || 0) + 1; });
+    });
+    return m;
+  }
+  function garAvisoCompart(g, mapa) {
+    const id = String(g.Ident || '').trim(), n = id ? mapa[id] || 0 : 0;
+    return n > 1 && !String(g.Compart || '').trim() ? 'Garantidor/bem ' + id + ' aparece em ' + n + ' operações sem Compartilhamento (Anexo 49). A regra DQ-223 exige Compart quando a garantia é vinculada a mais de uma operação.' : '';
+  }
+  const garAvisosOp = (op, mapa) => op.gars.filter(g => garAvisoCompart(g, mapa)).length;
+
+  async function garCarregar(arquivo, referencia) {
+    if (!arquivo) return;
+    try {
+      const d = garDecodificar(await arquivo.arrayBuffer());
+      const ops = garLerOps(d.texto);
+      if (!ops.length) throw new Error('Nenhuma operação <Op> encontrada. É um XML do 3040?');
+      if (referencia) {
+        const mapa = { ipoc: {}, contrt: {} };
+        ops.forEach(op => { if (op.gars.length) { if (op.a.IPOC) mapa.ipoc[op.a.IPOC] = op.gars; if (op.a.Contrt) mapa.contrt[op.a.Contrt] = op.gars; } });
+        GAR.ref = mapa; GAR.refNome = arquivo.name;
+        toast('Referência: ' + Object.keys(mapa.ipoc).length + ' operação(ões) com garantia em ' + arquivo.name + '.');
+      } else {
+        if (GAR.ops.some(garAlterada) && !GAR.baixado && !confirm('Há garantias alteradas que ainda não foram baixadas. Trocar de arquivo e descartar?')) { $('gArquivo').value = ''; return; }
+        Object.assign(GAR, d, { nome: arquivo.name, eol: /\r\n/.test(d.texto.slice(0, 2000)) ? '\r\n' : '\n', ops, baixado: true });
+      }
+    } catch (err) {
+      alert('Não foi possível ler o XML: ' + err.message);
+      if (referencia) { GAR.ref = null; GAR.refNome = ''; $('gReferencia').value = ''; } else { GAR.ops = []; GAR.nome = ''; $('gArquivo').value = ''; }
+    }
+    renderGarantias();
+  }
+
+  const garRefDe = op => GAR.ref ? (GAR.ref.ipoc[op.a.IPOC] || GAR.ref.contrt[op.a.Contrt] || null) : null;
+  function garCopiarReferencia() {
+    let n = 0;
+    GAR.ops.forEach(op => { const r = garRefDe(op); if (!op.gars.length && r) { op.gars = r.map(g => Object.assign({}, g)); n++; } });
+    if (n) GAR.baixado = false;
+    toast(n ? n + ' operação(ões) receberam as garantias da referência. Confira e baixe o XML.' : 'Nenhuma operação sem garantia foi encontrada na referência.');
+    renderGarantias();
+  }
+
+  function renderGarantias() {
+    const tem = GAR.ops.length > 0;
+    $('btnGarBaixar').disabled = !tem; $('btnGarValidar').disabled = !tem;
+    $('btnGarCopiar').disabled = !(tem && GAR.ref);
+    $('gFiltros').style.display = tem ? '' : 'none';
+    if (!tem) { $('kpisGar').innerHTML = ''; $('tbGar').innerHTML = '<tr><td colspan="8" class="vazio">Escolha o XML do 3040 do mês.</td></tr>'; return; }
+    const mapa = garOpsPorIdent();
+    const ativas = GAR.ops.filter(o => o.ativa), alt = GAR.ops.filter(garAlterada), comErro = GAR.ops.filter(o => garErrosOp(o) > 0), comAviso = GAR.ops.filter(o => garAvisosOp(o, mapa) > 0);
+    const kpi = (v, t, c) => `<div class="kpi"><b${c ? ` style="color:${c}"` : ''}>${v}</b><span>${t}</span></div>`;
+    $('kpisGar').innerHTML = kpi(GAR.ops.length, 'Operações em ' + esc(GAR.nome)) + kpi(ativas.length, 'Ativas') +
+      kpi(ativas.filter(o => o.gars.length).length, 'Ativas com garantia', 'var(--ok)') + kpi(ativas.filter(o => !o.gars.length).length, 'Ativas sem garantia', 'var(--warn)') +
+      kpi(GAR.ops.reduce((t, o) => t + o.gars.length, 0), 'Garantias no arquivo') + kpi(alt.length, 'Operações alteradas', alt.length ? 'var(--primary)' : '') +
+      kpi(comErro.length, 'Com erro', comErro.length ? 'var(--danger)' : '') +
+      kpi(comAviso.length, 'Garantidor repetido sem Compart (DQ-223)', comAviso.length ? 'var(--warn)' : '') + (GAR.ref ? kpi(Object.keys(GAR.ref.ipoc).length, 'Com garantia na referência') : '');
+    const q = $('gBusca').value.trim().toLowerCase(), f = $('gFiltro').value, sit = $('gSituacao').value;
+    const lista = GAR.ops.filter(o => (!sit || (sit === 'ativa') === o.ativa) &&
+      (!f || (f === 'sem' && !o.gars.length) || (f === 'com' && o.gars.length) || (f === 'alt' && garAlterada(o)) || (f === 'erro' && garErrosOp(o) > 0) || (f === 'aviso' && garAvisosOp(o, mapa) > 0)) &&
+      (!q || [o.a.IPOC, o.a.Contrt, o.cli.Cd, o.a.DetCli, o.a.Mod].concat(o.gars.map(g => g.Ident + ' ' + g.Tp)).join(' ').toLowerCase().indexOf(q) > -1));
+    const LIM = 500;
+    $('tbGar').innerHTML = lista.slice(0, LIM).map(o => {
+      const nErr = garErrosOp(o), mud = garAlterada(o), nAv = garAvisosOp(o, mapa);
+      const sitB = (o.ativa ? '' : '<span class="bdg" style="background:#e2e8f0;color:#475569">com saída</span> ') +
+        (nErr ? `<span class="bdg" style="background:#fee2e2;color:#991b1b">${nErr} erro(s)</span>` : mud ? '<span class="bdg b-info">alterada</span>' : o.gars.length ? '<span class="bdg b-ok">com garantia</span>' : '<span class="bdg b-warn">sem garantia</span>') +
+        (nAv ? ' <span class="bdg b-warn" title="Garantidor/bem em mais de uma operação sem Compartilhamento (Anexo 49) — DQ-223">⚠ sem Compart</span>' : '');
+      const cont = {};
+      o.gars.forEach(g => { cont[g.Tp || '?'] = (cont[g.Tp || '?'] || 0) + 1; });
+      const resumo = Object.keys(cont).map(t => `<span title="${esc(garRotuloTp(t))}">${esc(t)}${cont[t] > 1 ? ' ×' + cont[t] : ''}</span>`).join(', ') || '<span class="cmut">—</span>';
+      const ref = !o.gars.length && garRefDe(o) ? ' <span class="cmut" title="Há garantias para esta operação na referência">(na referência)</span>' : '';
+      return `<tr data-gop="${o.i}"><td>${sitB}</td><td>${esc(o.cli.Cd)}</td><td style="font-family:monospace;font-size:11.5px">${esc(o.a.IPOC || '')}</td><td>${esc(o.a.Contrt || '')}</td>` +
+        `<td>${esc(o.a.Mod || '')}</td><td>${esc(o.a.DtVencOp || '')}</td><td style="text-align:right">${esc(fmtGarValor(o.a.VlrContr))}</td><td>${resumo}${ref}</td></tr>`;
+    }).join('') + (lista.length > LIM ? `<tr><td colspan="8" class="vazio">Mostrando ${LIM} de ${lista.length}. Use a busca para achar as demais.</td></tr>` : '') +
+      (lista.length ? '' : '<tr><td colspan="8" class="vazio">Nenhuma operação com esses filtros.</td></tr>');
+  }
+  const fmtGarValor = v => v === undefined || v === '' || isNaN(Number(v)) ? (v || '') : Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  /* ----- editor das garantias de uma operação (rascunho; só vale ao clicar em Aplicar) ----- */
+  function abrirGarantiasOp(i) {
+    const op = GAR.ops[i];
+    if (!op) return;
+    GAR.aberta = i;
+    GAR.rascunho = op.gars.map(g => Object.assign({}, g));
+    renderEditorGar();
+    abrirModal('mdGar');
+  }
+  function garOpcoes(lista, atual, vazio) {
+    const tem = lista.some(x => x[0] === atual);
+    return (vazio !== undefined ? `<option value="">${esc(vazio)}</option>` : '') +
+      (atual && !tem ? `<option value="${esc(atual)}" selected>${esc(atual)} - (fora do anexo)</option>` : '') +
+      lista.map(x => `<option value="${esc(x[0])}"${x[0] === atual ? ' selected' : ''}>${esc(x[0] + ' - ' + x[1])}</option>`).join('');
+  }
+  function garOpcoesTp(atual) {
+    let h = '<option value="">Selecione o tipo/subtipo (Anexo 12)</option>';
+    if (atual && !GAR_SUB[atual]) h += `<option value="${esc(atual)}" selected>${esc(atual)} - (fora do anexo)</option>`;
+    GAR_ANEXOS.a12.forEach(t => {
+      const subs = t.subs.filter(s => !s[3] || t.tp + s[0] === atual);
+      if (!subs.length) return;
+      h += `<optgroup label="${esc(t.tp + ' - ' + t.desc)}">` + subs.map(s => {
+        const c = t.tp + s[0];
+        return `<option value="${c}"${c === atual ? ' selected' : ''} title="${esc(t.desc + ': ' + s[1])}">${esc(garCorta(c + ' - ' + t.desc + ': ' + s[1], 110))}${s[3] ? ' (descontinuado)' : ''}</option>`;
+      }).join('') + '</optgroup>';
+    });
+    return h;
+  }
+  function garMsgs(g, mapa) {
+    const r = garValidar(g), ac = garAvisoCompart(g, mapa || garOpsPorIdent());
+    if (ac) r.av.push(ac);
+    return r.e.map(x => `<div class="gar-err">✗ ${esc(x)}</div>`).join('') + r.av.map(x => `<div class="gar-err av">⚠ ${esc(x)}</div>`).join('') +
+      (r.e.length || r.av.length ? '' : '<div class="gar-ok">✓ Garantia conforme o leiaute.</div>');
+  }
+  function renderEditorGar() {
+    const op = GAR.ops[GAR.aberta], ref = garRefDe(op);
+    const campo = (j, k, rot, html, cls) => `<div class="f${cls ? ' ' + cls : ''}"><label>${rot}</label>${html}</div>`;
+    const inp = (j, k, ph, tipo) => `<input data-gj="${j}" data-gk="${k}" value="${esc(GAR.rascunho[j][k] || '')}"${ph ? ` placeholder="${esc(ph)}"` : ''}${tipo ? ` type="${tipo}"` : ''}>`;
+    const sel = (j, k, html) => `<select data-gj="${j}" data-gk="${k}">${html}</select>`;
+    const cards = GAR.rascunho.map((g, j) => {
+      const sub = GAR_SUB[g.Tp];
+      return `<div class="gar-card"><div class="gtop">Garantia ${j + 1}${sub ? ` <span class="cmut" style="font-weight:400">${esc(garCorta(sub.tipo + ': ' + sub.desc, 90))}</span>` : ''}<button class="dan" data-grem="${j}" type="button">Remover</button></div>
+        <div class="gar-grid">
+          ${campo(j, 'Tp', 'Tipo / subtipo (Anexo 12) *', sel(j, 'Tp', garOpcoesTp(g.Tp || '')), 'w2')}
+          ${campo(j, 'SitGar', 'Situação (Anexo 47) *', sel(j, 'SitGar', garOpcoes(GAR_ANEXOS.a47, g.SitGar || '', 'Selecione')))}
+          ${campo(j, 'TpVlrGar', 'Tipo de valor (Anexo 48) *', sel(j, 'TpVlrGar', garOpcoes(GAR_ANEXOS.a48, g.TpVlrGar || '', 'Selecione')))}
+          ${campo(j, 'Ident', 'Identificação' + (sub && sub.ident ? ' (' + esc(sub.ident) + ') *' : ''), inp(j, 'Ident', sub && sub.ident ? sub.ident : 'Garantidor, bem ou registro (até 21)'), 'w2')}
+          ${campo(j, 'VlrOrig', 'Valor original' + (g.TpVlrGar === '01' ? ' *' : ''), inp(j, 'VlrOrig', 'N19,2 · ex.: 1500000.00'))}
+          ${campo(j, 'PercGar', 'Percentual' + (g.TpVlrGar === '02' ? ' *' : ''), inp(j, 'PercGar', 'N5,2 · ex.: 100'))}
+          ${campo(j, 'VlrData', 'Valor reavaliado', inp(j, 'VlrData', 'N19,2'))}
+          ${campo(j, 'PercData', 'Percentual reavaliado', inp(j, 'PercData', 'N5,2'))}
+          ${campo(j, 'DtReav', 'Data da reavaliação', inp(j, 'DtReav', '', 'date'))}
+          ${campo(j, 'Compart', 'Compartilhamento (Anexo 49)', sel(j, 'Compart', garOpcoes(GAR_ANEXOS.a49, g.Compart || '', 'Não compartilhada')))}
+        </div><div data-gmsg="${j}">${garMsgs(g)}</div></div>`;
+    }).join('');
+    const erros = GAR.rascunho.reduce((t, g) => t + garValidar(g).e.length, 0);
+    $('detGar').innerHTML = `<h3>Garantias da operação</h3>
+      <div class="g2"><div><span class="cmut">IPOC</span><br><b style="font-family:monospace">${esc(op.a.IPOC || '')}</b></div>
+        <div><span class="cmut">Contrato · cliente · modalidade</span><br><b>${esc(op.a.Contrt || '')}</b> · ${esc(op.cli.Cd)} · ${esc(op.a.Mod || '')}</div>
+        <div><span class="cmut">Contratação → vencimento</span><br>${esc(op.a.DtContr || '')} → ${esc(op.a.DtVencOp || '')}${op.ativa ? '' : ' <span class="bdg" style="background:#e2e8f0;color:#475569">com saída</span>'}</div>
+        <div><span class="cmut">Valor contratado</span><br>${esc(fmtGarValor(op.a.VlrContr))}</div></div>
+      ${cards || '<div class="vazio">Operação sem garantia. Clique em "+ Incluir garantia".</div>'}
+      <div class="filtros" style="margin-top:6px">
+        <button class="sec" id="btnGarIncluir" type="button">+ Incluir garantia</button>
+        ${ref ? `<button class="sec" id="btnGarDaRef" type="button" title="Substitui pelas ${ref.length} garantia(s) desta operação em ${esc(GAR.refNome)}">⇣ Usar as da referência (${ref.length})</button>` : ''}
+        ${garIgual(op.gars, op.garsOrig) ? '' : '<button class="sec" id="btnGarOriginal" type="button" title="Volta às garantias do XML original">↺ Voltar ao original</button>'}
+        <span style="flex:1"></span>
+        <span class="vnota" id="gErrosTot">${erros ? erros + ' erro(s) a corrigir' : ''}</span>
+        <button class="sec" data-fechar="mdGar" type="button">Cancelar</button>
+        <button class="pri" id="btnGarAplicar" type="button"${erros ? ' disabled' : ''}>Aplicar</button>
+      </div>`;
+  }
+  function garNormNum(v) {
+    v = String(v).trim().replace(/\s/g, '');
+    if (v.indexOf(',') > -1) v = v.replace(/\./g, '').replace(',', '.');
+    return v;
+  }
+  function garAoEditar(ev) {
+    const el = ev.target.closest('[data-gk]');
+    if (!el) return;
+    const j = Number(el.getAttribute('data-gj')), k = el.getAttribute('data-gk');
+    let v = el.value;
+    if (['VlrOrig', 'PercGar', 'VlrData', 'PercData'].indexOf(k) > -1 && ev.type === 'change') { v = garNormNum(v); el.value = v; }
+    if (k === 'Ident' && ev.type === 'change') { const t = v.trim(), sub = GAR_SUB[GAR.rascunho[j].Tp]; v = sub && /CPF|CNPJ/.test(sub.ident) ? t.replace(/\D/g, '') : t; el.value = v; }
+    GAR.rascunho[j][k] = v;
+    // Tipo e tipo de valor mudam rótulos e obrigatoriedade: redesenha
+    if (ev.type === 'change' && (k === 'Tp' || k === 'TpVlrGar')) return renderEditorGar();
+    // Ident/Compart mudam o aviso de garantidor repetido (DQ-223) em todos os cartões
+    const mapa = garOpsPorIdent();
+    GAR.rascunho.forEach((g, x) => { const box = document.querySelector(`[data-gmsg="${x}"]`); if (box && (x === j || k === 'Ident' || k === 'Compart')) box.innerHTML = garMsgs(g, mapa); });
+    const erros = GAR.rascunho.reduce((t, g) => t + garValidar(g).e.length, 0);
+    $('btnGarAplicar').disabled = erros > 0;
+    $('gErrosTot').textContent = erros ? erros + ' erro(s) a corrigir' : '';
+  }
+  function garCliqueEditor(ev) {
+    const op = GAR.ops[GAR.aberta];
+    const rem = ev.target.closest('[data-grem]');
+    if (rem) { GAR.rascunho.splice(Number(rem.getAttribute('data-grem')), 1); return renderEditorGar(); }
+    if (ev.target.id === 'btnGarIncluir') {
+      const ult = GAR.rascunho[GAR.rascunho.length - 1];
+      GAR.rascunho.push({ SitGar: '01', Tp: ult ? ult.Tp : '', TpVlrGar: ult ? ult.TpVlrGar : '' });
+      return renderEditorGar();
+    }
+    if (ev.target.id === 'btnGarDaRef') { GAR.rascunho = garRefDe(op).map(g => Object.assign({}, g)); return renderEditorGar(); }
+    if (ev.target.id === 'btnGarOriginal') { GAR.rascunho = op.garsOrig.map(g => Object.assign({}, g)); return renderEditorGar(); }
+    if (ev.target.id === 'btnGarAplicar') {
+      op.gars = GAR.rascunho.map(garLimpa);
+      GAR.baixado = false;
+      fecharModal('mdGar'); renderGarantias();
+      toast(garAlterada(op) ? 'Garantias aplicadas. Baixe o XML para levar as alterações.' : 'Sem alterações em relação ao original.');
+    }
+  }
+
+  /* ----- geração do XML: só as operações alteradas são reescritas; o resto fica byte a byte igual ----- */
+  function garTag(g) {
+    const ks = GAR_ATRS.concat(Object.keys(g).filter(k => GAR_ATRS.indexOf(k) < 0));
+    return '<Gar ' + ks.filter(k => g[k] !== undefined && String(g[k]).trim() !== '').map(k => k + '="' + garEntEsc(String(g[k]).trim()) + '"').join(' ') + '/>';
+  }
+  function garTrechoOp(op) {
+    const eol = GAR.eol, abre = GAR.texto.slice(op.ini, op.abreFim);
+    let corpo = op.auto ? '' : GAR.texto.slice(op.abreFim, op.fim - 5);
+    const abreN = op.auto ? abre.replace(/\s*\/>$/, '>') : abre;
+    corpo = corpo.replace(GAR_RE_TAG, '');
+    if (op.gars.length) {
+      const linhas = op.gars.map(garTag).join(eol);
+      // logo depois do último <Venc>, como no leiaute (Venc, Gar, Inf...); sem Venc, logo após a abertura da operação
+      let pos = 0;
+      corpo.replace(/<Venc\b[^>]*?(?:\/>|>[\s\S]*?<\/Venc>)/g, (x, at, off) => { pos = (typeof at === 'number' ? at : off) + x.length; return x; });
+      corpo = corpo.slice(0, pos) + eol + linhas + corpo.slice(pos);
+    }
+    if (op.auto) corpo += eol;
+    return abreN + corpo + '</Op>';
+  }
+  function garGerarBytes() {
+    const alt = GAR.ops.filter(garAlterada);
+    if (!GAR.umByte) {
+      let t = '', p = 0;
+      alt.forEach(op => { t += GAR.texto.slice(p, op.ini) + garTrechoOp(op); p = op.fim; });
+      t += GAR.texto.slice(p);
+      const b = new TextEncoder().encode(t);
+      if (!GAR.bom) return [b];
+      return [new Uint8Array([0xEF, 0xBB, 0xBF]), b];
+    }
+    // Single-byte: caractere i = byte i; o trecho novo é codificado pela tabela inversa do Windows-1252/Latin-1
+    const inv = {}, dec = new TextDecoder('windows-1252');
+    for (let b = 0; b < 256; b++) inv[dec.decode(new Uint8Array([b]))] = b;
+    const cod = t => { const u = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) { const b = inv[t[i]]; u[i] = b === undefined ? 63 : b; } return u; };
+    const partes = [];
+    let p = 0;
+    alt.forEach(op => { partes.push(GAR.bytes.subarray(p, op.ini), cod(garTrechoOp(op))); p = op.fim; });
+    partes.push(GAR.bytes.subarray(p));
+    return partes;
+  }
+  function garNomeSaida() { return GAR.nome.replace(/(\.[^.]+)?$/, m => '_garantias' + (m || '.xml')); }
+  function garArquivoGerado() {
+    const erros = GAR.ops.filter(o => garAlterada(o) && garErrosOp(o) > 0).length;
+    if (erros && !confirm(erros + ' operação(ões) alterada(s) têm garantia com erro. Gerar o XML mesmo assim?')) return null;
+    return new File(garGerarBytes(), garNomeSaida(), { type: 'text/xml' });
+  }
+  function garBaixar() {
+    const alt = GAR.ops.filter(garAlterada).length;
+    if (!alt && !confirm('Nenhuma operação foi alterada: o XML gerado será igual ao original. Baixar mesmo assim?')) return;
+    const f = garArquivoGerado();
+    if (!f) return;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(f); a.download = f.name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    GAR.baixado = true;
+    toast(f.name + ' gerado com ' + alt + ' operação(ões) alterada(s).');
+  }
+  function garMandarParaValidar() {
+    const f = garArquivoGerado();
+    if (!f) return;
+    const dt = new DataTransfer();
+    dt.items.add(f);
+    trocarAba('validar');
+    const rep = $('vRep');
+    if (rep && [].some.call(rep.options, o => o.value === '3040')) { rep.value = '3040'; rep.dispatchEvent(new Event('change')); }
+    $('vArquivo').files = dt.files;
+    $('vArquivo').dispatchEvent(new Event('change'));
+    toast('XML gerado carregado na aba Validar arquivo. Clique em ▶ Validar arquivo.');
+  }
+  window.addEventListener('beforeunload', ev => { if (!GAR.baixado && GAR.ops.some(garAlterada)) { ev.preventDefault(); ev.returnValue = ''; } });
+
   /* ---------- navegação e eventos ---------- */
   function trocarAba(aba) {
     abaAtual = aba;
@@ -4013,9 +4408,11 @@
     $('aba-campos').classList.toggle('hidden', aba !== 'campos');
     $('aba-validar').classList.toggle('hidden', aba !== 'validar');
     $('aba-issues').classList.toggle('hidden', aba !== 'issues');
+    $('aba-garantias').classList.toggle('hidden', aba !== 'garantias');
     if (aba === 'validar') { iniciarValidar(); verificarIA(); carregarValidacoes(); carregarCatalogoApoio(() => { renderApoiosNaValidacao(); if (!VAL.rodando) renderRegras(); }); }
     if (aba === 'issues') { renderIssues(); carregarIssues(); }
     if (aba === 'envios') renderEnvios();
+    if (aba === 'garantias') renderGarantias();
   }
   document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => trocarAba(b.getAttribute('data-aba'))));
   ['fRegEstado', 'fRegRegulador', 'fRegArea'].forEach(id => $(id).addEventListener('change', renderRegs));
@@ -4082,6 +4479,17 @@
   $('vRep').addEventListener('change', () => { VAL.resultado = null; VAL.registroAberto = null; renderResultado(); renderRegras(); renderValidacoes(); });
   $('vArquivo').addEventListener('change', ev => { VAL.arquivo = (ev.target.files && ev.target.files[0]) || null; VAL.resultado = null; renderResultado(); renderBotoesValidar(); });
   $('btnValidar').addEventListener('click', validarArquivo);
+  $('gArquivo').addEventListener('change', ev => garCarregar(ev.target.files && ev.target.files[0], false));
+  $('gReferencia').addEventListener('change', ev => { const f = ev.target.files && ev.target.files[0]; if (f) garCarregar(f, true); else { GAR.ref = null; GAR.refNome = ''; renderGarantias(); } });
+  $('btnGarCopiar').addEventListener('click', garCopiarReferencia);
+  $('btnGarBaixar').addEventListener('click', garBaixar);
+  $('btnGarValidar').addEventListener('click', garMandarParaValidar);
+  ['gBusca'].forEach(id => $(id).addEventListener('input', renderGarantias));
+  ['gFiltro', 'gSituacao'].forEach(id => $(id).addEventListener('change', renderGarantias));
+  $('tbGar').addEventListener('click', ev => { const tr = ev.target.closest('tr[data-gop]'); if (tr) abrirGarantiasOp(Number(tr.getAttribute('data-gop'))); });
+  $('detGar').addEventListener('input', garAoEditar);
+  $('detGar').addEventListener('change', garAoEditar);
+  $('detGar').addEventListener('click', garCliqueEditor);
   $('btnCancelarVal').addEventListener('click', () => { VAL.cancelar = true; });
   $('btnGerarIA').addEventListener('click', gerarRegrasIA);
   $('btnSalvarRegras').addEventListener('click', salvarRegrasGeradas);
