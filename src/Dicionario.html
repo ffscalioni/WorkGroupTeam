@@ -1213,7 +1213,14 @@
       }, 0),
       nomes: (c, el) => filhosDe(c.no, texto(el)).reduce((t, f) => t.concat(Object.keys(f.attrs)), []),
       valor: (c, el, at) => { const f = filhosDe(c.no, texto(el))[0]; return f ? attr(f, texto(at)) : null; },
-      valores: (c, el, at) => filhosDe(c.no, texto(el)).map(f => attr(f, texto(at))).filter(v => v !== null),
+      valores: (c, el, at) => filhosDe(c.no, texto(el)).reduce((t, f) => t.concat(at === undefined ? Object.keys(f.attrs).map(k => f.attrs[k]) : [attr(f, texto(at))]), []).filter(v => v !== null),
+      vertice: (c, d) => {
+        const n = num(d);
+        if (n === null || n < 0) return null;
+        const F = [[30, 'v110'], [60, 'v120'], [90, 'v130'], [180, 'v140'], [360, 'v150'], [720, 'v160'], [1080, 'v165'], [1440, 'v170'], [1800, 'v175'], [5400, 'v180']];
+        const f = F.find(x => n <= x[0]);
+        return f ? f[1] : 'v190';
+      },
       anexo: (c, nome) => (c.anexos && c.anexos[texto(nome)]) || [],
       abs: (c, x) => { const n = num(x); return n === null ? null : Math.abs(n); },
       round: (c, x, d) => { const n = num(x); if (n === null) return null; const f = Math.pow(10, Number(d) || 0); return Math.round((n + (n >= 0 ? 1e-9 : -1e-9)) * f) / f; },
@@ -1518,11 +1525,17 @@
           compilar(o.grupo.por); compilar(o.grupo.conta);
         }
         if (!o.teste && !o.unico) throw new Error('informe "teste" ou "unico".');
+        if (o.unico && ehCondicao(o.unico)) throw new Error('"unico" deve ser o valor que não pode repetir (ex.: IPOC), não uma condição (' + o.unico + '). Para condições use "teste".');
         if (o.esperado && o.esperado.charAt(0) === '=') compilar(o.esperado.slice(1));
         partes.push(o);
       });
       if (partes.length) return { partes };
       return { manual: manual || { categoria: 'Sem regra definida', motivo: 'marcado como não executável' } };
+    }
+    /** Expressão que resulta em verdadeiro/falso (comparação, &&, ||, !, ou função de teste): não serve como chave de "unico". */
+    function ehCondicao(x) {
+      const t = String(x || '').replace(/'(?:[^'\\]|\\.)*'/g, "''").trim();
+      return /==|!=|<=|>=|&&|\|\||[<>]|^!|^(preenchido|vazio|regex|contem|data|cpf|cnpj|inicia|termina|todosEm|algum|existeApoio)\s*\(/.test(t);
     }
     function descrever(p) {
       return p.nome || (p.unico ? 'único: ' + p.unico : p.teste);
@@ -1812,7 +1825,10 @@
       def('DQ-318', R('IPOC único na data-base', 'Operação', 'Op', { unico: 'IPOC', chave: 'IPOC', encontrado: 'IPOC', esperado: '1 ocorrência' }));
       def('DQ-335 DQ-200', R('IPOC = CNPJ IF + Mod + Tp + Cd + Contrt', 'Operação', 'Op', {
         teste: 'IPOC == raiz.CNPJ + zeros(Mod, 4) + Cli.Tp + Cli.Cd + Contrt', chave: 'Contrt', encontrado: 'IPOC', esperado: '=raiz.CNPJ + zeros(Mod, 4) + Cli.Tp + Cli.Cd + Contrt' }));
-      def('DQ-376 DQ-358', HISTORICO);
+      def('DQ-358', HISTORICO);
+      def('DQ-376', R('Contrt com 1 a 40 posições, sem zeros ou espaços de preenchimento', 'Operação', 'Op', {
+        teste: "preenchido(Contrt) && len(Contrt) <= 40 && !regex(Contrt, '[0 ].*|.*\\s')", chave: 'IPOC', encontrado: 'Contrt', esperado: '1–40 posições, sem preenchimento',
+        nota: 'A estabilidade do IPOC entre data-bases (sem renomear o contrato) requer a data-base anterior e não é verificada só com o XML.' }));
       def('DQ-377 DQ-452', R('Contrato preenchido, 1 a 40 posições', 'Operação', 'Op', { teste: 'preenchido(Contrt) && len(Contrt) <= 40', chave: 'IPOC', encontrado: 'Contrt', esperado: '1–40 posições' }));
       def('DQ-201', R('Contrato sem duplicidade por cliente e modalidade', 'Operação', 'Op', { unico: "Cli.Cd + '|' + Mod + '|' + Contrt", chave: 'IPOC', encontrado: 'Contrt', esperado: 'sem duplicidade' }));
       def('DQ-336', R("Contrato no padrão 'ACC' + nº do Change + ano (2 díg.) da contratação", 'Operação', 'Op', {
@@ -1885,7 +1901,23 @@
         teste: "todosEm(codigos(CaracEspecial, 2), anexo('carac'))", chave: 'IPOC', encontrado: 'CaracEspecial', esperado: 'Anexo 8',
         nota: 'Sem a tabela consolidada, não confere o código 19 (ativo problemático).' }));
       def('DQ-227', R('Conta COSIF não enviada no arquivo (eliminada do leiaute em jan/2025)', 'Operação', 'Op', { teste: 'vazio(Cosif)', chave: 'IPOC', encontrado: 'Cosif', esperado: 'atributo ausente' }));
-      def('DQ-202 DQ-226 DQ-429 DQ-230 DQ-403 DQ-404', COSIF);
+      def('DQ-202 DQ-226 DQ-429 DQ-230', COSIF);
+      // Saldo devedor no XML = soma dos vencimentos (Venc). A conciliação com o COSIF continua no DQ-230 (fonte externa).
+      def('DQ-403', R('Operação ativa com saldo devedor nos vencimentos (Venc)', 'Operação', 'Op', {
+        filtro: ATIVA, teste: "qtd('Venc') > 0 && soma('Venc') > 0", chave: 'IPOC', encontrado: "soma('Venc')", esperado: 'saldo > 0 (só pode faltar se liquidada: Inf de saída)',
+        nota: 'Saldo devedor = soma dos vértices de vencimento do XML; a conciliação com o COSIF é o DQ-230.' }));
+      def('DQ-404', R('Saldo devedor sem valores negativos nos vencimentos', 'Operação', 'Op', {
+        teste: "!algum(valores('Venc'), '-.*')", chave: 'IPOC', encontrado: "valores('Venc')", esperado: 'nenhum valor negativo' }));
+      // Vencimentos: códigos do Anexo do leiaute (a vencer, vencidos, prejuízo, créditos a liberar e limite)
+      const VENC = "['v20', 'v40', 'v60', 'v80', 'v110', 'v120', 'v130', 'v140', 'v150', 'v160', 'v165', 'v170', 'v175', 'v180', 'v190', 'v199', " +
+        "'v205', 'v210', 'v220', 'v230', 'v240', 'v245', 'v250', 'v255', 'v260', 'v270', 'v280', 'v290', 'v310', 'v320', 'v330']";
+      def('DQ-405', R('Operação ativa com <Venc> e atributos no formato v+código válido', 'Operação', 'Op', {
+        filtro: ATIVA, teste: `qtd('Venc') > 0 && todosEm(nomes('Venc'), ${VENC})`, chave: 'IPOC', encontrado: "nomes('Venc')", esperado: 'Venc presente; v20…v330' }));
+      def('DQ-218', R('Vértice do vencimento contado do último dia do mês (DtVencOp e próxima parcela no vértice certo)', 'Operação', 'Op', {
+        filtro: ATIVA + ' && DtVencOp > $fimMes',
+        teste: "algum(nomes('Venc'), vertice(dias($fimMes, DtVencOp))) && (vazio(DtaProxParcela) || DtaProxParcela <= $fimMes || algum(nomes('Venc'), vertice(dias($fimMes, DtaProxParcela))))",
+        chave: 'IPOC', encontrado: "nomes('Venc')", esperado: "=vertice(dias($fimMes, DtVencOp)) + ' (vencimento final, ' + dias($fimMes, DtVencOp) + ' dias)'",
+        nota: 'Só confere os vértices do vencimento final e da próxima parcela; a distribuição das demais parcelas exige o cronograma.' }));
       p['DQ-429'] = p['DQ-429_']; delete p['DQ-429_']; /* com o CONTRATOS_EM_SER (definida acima) */
       def('DQ-176', NE('Governança', 'Calendário regulatório parametrizado: controle de processo, não verificável no dado'));
       // Garantias
@@ -1999,7 +2031,7 @@
         return true;
       };
       if (String(k.regraExec || '').trim()) {
-        try { return tentar(k.regraExec, 'Base') && it; } catch (e) { it.motivo = 'regra da base inválida: ' + e.message; it.categoria = 'Regra inválida'; }
+        try { return tentar(k.regraExec, 'Base') && it; } catch (e) { it.motivo = 'regra da base inválida: ' + e.message; it.categoria = 'Regra inválida'; it.baseInvalida = e.message; }
       }
       // Regra padrão: a executável vale; a "não executável" (fonte externa) só vale se o Gemini não tiver gerado uma regra
       let semPadrao = null;
@@ -2053,7 +2085,9 @@
     const q = $('vRegraBusca').value.toLowerCase(), fo = $('vRegraOrigem').value;
     const lista = VAL.regras.filter(it => (!fo || it.origem === fo || (fo === 'Não executável' && !it.partes)) &&
       (!q || [it.k.id, it.k.idCampo, it.c ? it.c.dado : '', it.atributo, it.k.descricao, textoRegra(it)].join(' ').toLowerCase().includes(q)));
-    $('vNRegras').innerText = VAL.regras.filter(it => it.partes).length + ' executáveis de ' + VAL.regras.length + ' checks de CDE';
+    const invalidas = VAL.regras.filter(it => it.baseInvalida).map(it => it.k.id);
+    $('vNRegras').innerText = VAL.regras.filter(it => it.partes).length + ' executáveis de ' + VAL.regras.length + ' checks de CDE' +
+      (invalidas.length ? ` · ⚠ regra da base inválida (ignorada): ${invalidas.join(', ')} — clique no check e use "Remover regra da base"` : '');
     $('tbRegras').innerHTML = lista.map(it => `<tr data-chk="${esc(it.k.id)}">
       <td><b>${esc(it.k.id)}</b></td><td>${esc(it.c ? it.c.dado : it.k.idCampo)}</td>
       <td>${it.partes ? `<code>${esc(it.partes.map(p => p.escopo).join(', '))}</code>` : (it.elemento ? `<code>${esc(it.elemento)}/@${esc(it.atributo || '?')}</code>` : '-')}</td>
@@ -2211,7 +2245,7 @@
   const IA_SISTEMA = 'Você converte data quality checks de arquivos regulatórios XML do Banco Central em regras executáveis.\n' +
     'Responda SOMENTE com um objeto JSON:\n' +
     '{"v":2,"nome":"critério curto","escopo":"<elemento>","filtro":"<expressão opcional>","teste":"<expressão>","encontrado":"<atributo>","esperado":"<texto>"}\n' +
-    'ou {"v":2,"nome":"...","escopo":"<elemento>","unico":"<expressão>"} quando o valor não pode repetir no arquivo,\n' +
+    'ou {"v":2,"nome":"...","escopo":"<elemento>","unico":"<valor>"} quando o valor não pode repetir no arquivo (unico é o VALOR, ex.: "IPOC"; nunca uma condição com ==, <=, && ou preenchido),\n' +
     'ou {"v":2,"manual":true,"categoria":"Fonte externa","motivo":"..."} quando o check depende de dados de fora do arquivo (cadastro, COSIF, PTAX, UNICAD, outro sistema, data-base anterior),\n' +
     'ou {"v":2,"manual":true,"categoria":"Sem regra definida","motivo":"..."} quando o texto não diz o que verificar.\n' +
     'Expressões: atributo pelo nome (Tp), do elemento pai (Cli.Tp), da raiz (raiz.DtBase), do 1º filho (Filho.Atrib); textos entre aspas simples; ' +
@@ -2331,7 +2365,7 @@
     itens.filter(it => it.partes).forEach(it => {
       const chave = JSON.stringify(it.partes);
       if (!porRegra[chave]) {
-        porRegra[chave] = { ids: [], itens: [], partes: JSON.parse(chave), origem: it.origem };
+        porRegra[chave] = { ids: [], itens: [], partes: JSON.parse(chave), origem: it.origem + (it.baseInvalida && it.origem !== 'Base' ? ' — a regra gravada na planilha é inválida e foi ignorada: ' + it.baseInvalida : '') };
         lista.push(porRegra[chave]);
       }
       porRegra[chave].ids.push(it.k.id);

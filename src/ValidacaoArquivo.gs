@@ -73,7 +73,11 @@ function valNormalizarRegra_(regra) {
     }
     if (Number(r.v) === 2) {
       const o = { v: 2 };
-      ['nome', 'entidade', 'esperado', 'nota'].forEach(k => { if (r[k] !== undefined && r[k] !== '') o[k] = texto_(r[k], k === 'nota' ? 400 : 200); });
+      // "esperado" que começa com = é uma expressão (até 1000 caracteres, como teste/filtro): truncar quebrava a regra gravada
+      ['nome', 'entidade', 'esperado', 'nota'].forEach(k => {
+        if (r[k] === undefined || r[k] === '') return;
+        o[k] = k === 'esperado' && String(r[k]).charAt(0) === '=' ? expr(r[k], k) : texto_(r[k], k === 'nota' ? 400 : 300);
+      });
       o.escopo = r.escopo === undefined || r.escopo === '' ? '*' : String(r.escopo);
       if (o.escopo !== '*' && !nomeOk(o.escopo)) throw new Error('Escopo inválido na regra: ' + o.escopo);
       if (r.atributo !== undefined && r.atributo !== '') {
@@ -87,6 +91,7 @@ function valNormalizarRegra_(regra) {
         o.grupo = { por: expr(r.grupo.por, 'grupo.por'), conta: expr(r.grupo.conta, 'grupo.conta') };
       }
       if (!o.teste && !o.unico) throw new Error('Informe "teste" ou "unico" na regra.');
+      if (o.unico && valEhCondicao_(o.unico)) throw new Error('"unico" deve ser o valor que não pode repetir (ex.: IPOC), não uma condição. Para condições use "teste".');
       return o;
     }
     const tipo = String(r.tipo || '');
@@ -122,6 +127,12 @@ function valNormalizarRegra_(regra) {
   const json = JSON.stringify(limpa.length === 1 ? limpa[0] : limpa);
   if (json.length > 6000) throw new Error('Regra executável muito longa (máx. 6000 caracteres).');
   return json;
+}
+
+/** Expressão de verdadeiro/falso (comparação, &&, ||, ! ou função de teste): não serve como "unico" (mesma regra da tela). */
+function valEhCondicao_(x) {
+  const t = String(x || '').replace(/'(?:[^'\\]|\\.)*'/g, "''").trim();
+  return /==|!=|<=|>=|&&|\|\||[<>]|^!|^(preenchido|vazio|regex|contem|data|cpf|cnpj|inicia|termina|todosEm|algum|existeApoio)\s*\(/.test(t);
 }
 
 /**
