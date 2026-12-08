@@ -471,11 +471,35 @@ function ddExcluir_(nomeAba, idRegistro) {
   return ddExcluirVarios_(filtros, diretos);
 }
 
-/** Cadastro/edição de regulatório (inventário). Somente Gestor ou Admin. */
+/** Código do regulatório de um item já gravado (campo, check ou lineage); '' se não existe. */
+function ddCodDoItem_(nomeAba, id) {
+  const chave = DD_CONFIG.CHAVES[nomeAba];
+  const item = ddLerComCache_(nomeAba).find(x => String(x[chave]) === String(id));
+  return item ? String(item.codReporte || '') : '';
+}
+
+/** Gestor só altera o que é dos regulatórios que vê (Admin passa direto). */
+function ddExigirRegDoItem_(ctx, nomeAba, id) {
+  const cod = ddCodDoItem_(nomeAba, id);
+  if (cod) ddExigirReg_(ctx, cod);
+}
+
+/**
+ * Cadastro/edição de regulatório (inventário). Somente Gestor ou Admin.
+ * Gestor: só os regulatórios que vê, e o resultado (novo ou alterado) precisa continuar dentro das concessões dele.
+ */
 function apiDDSalvarRegulatorio(reg) {
-  ddExigirPerfil_(['ADMIN', 'GESTOR']);
+  const ctx = ddExigirPerfil_(['ADMIN', 'GESTOR']);
   reg = reg || {};
   if (!/^[A-Za-z0-9_.-]{1,20}$/.test(String(reg.cod || ''))) throw new Error('Código do regulatório inválido.');
+  if (ctx.perfil !== 'ADMIN') {
+    const atual = ddLerComCache_(DD_CONFIG.SHEETS.REGS).find(r => String(r.cod) === String(reg.cod));
+    if (atual) ddExigirReg_(ctx, reg.cod);
+    const depois = Object.assign({}, atual || {}, reg);
+    if (!ddcPapel(ctx.acessos, depois)) {
+      throw new Error('ACESSO NEGADO: com essa área/pasta o regulatório ' + reg.cod + ' (' + ddcPastaReg(depois) + ') ficaria fora das áreas e reports concedidos a você. Peça ao administrador.');
+    }
+  }
   if (!texto_(reg.nome, 300)) throw new Error('Informe o nome do reporte.');
   reg.estado = enum_(reg.estado, ['Reportando', 'Em andamento', 'Condicional', 'Elaborar e Guardar', 'Não aplicável'], 'Reportando');
   // Monitor de envios: pasta no Drive e regra do prazo (vazios = deduzidos da área e do texto do prazo)
@@ -492,9 +516,11 @@ function apiDDSalvarRegulatorio(reg) {
 
 /** Cadastro/edição de campo (lineage, CDE, Data Owner). Somente Gestor ou Admin. */
 function apiDDSalvarCampo(campo) {
-  ddExigirPerfil_(['ADMIN', 'GESTOR']);
+  const ctx = ddExigirPerfil_(['ADMIN', 'GESTOR']);
   campo = campo || {};
   if (!/^DD-[A-Za-z0-9-]{1,20}$/.test(String(campo.id || ''))) throw new Error('Identificador do campo inválido.');
+  ddExigirRegDoItem_(ctx, DD_CONFIG.SHEETS.CAMPOS, campo.id);
+  if (campo.codReporte !== undefined) ddExigirReg_(ctx, campo.codReporte);
   if (!texto_(campo.dado, 300)) throw new Error('Informe o nome do dado.');
   campo.cde = campo.cde === 'Sim' ? 'Sim' : 'Não';
   return ddGravar_(DD_CONFIG.SHEETS.CAMPOS, campo);
@@ -504,9 +530,10 @@ function apiDDSalvarCampo(campo) {
  * Exclui um campo junto com os seus data quality checks e o seu lineage. Somente Gestor ou Admin.
  */
 function apiDDExcluirCampo(idCampo) {
-  ddExigirPerfil_(['ADMIN', 'GESTOR']);
+  const ctx = ddExigirPerfil_(['ADMIN', 'GESTOR']);
   const id = String(idCampo || '');
   if (!/^DD-[A-Za-z0-9-]{1,20}$/.test(id)) throw new Error('Identificador do campo inválido.');
+  ddExigirRegDoItem_(ctx, DD_CONFIG.SHEETS.CAMPOS, id);
   const s = DD_CONFIG.SHEETS;
   if (!ddLerComCache_(s.CAMPOS).some(c => String(c.id) === id)) throw new Error('Campo não encontrado: ' + id);
   const filtros = {};
@@ -523,9 +550,10 @@ function apiDDExcluirCampo(idCampo) {
  * Somente Gestor ou Admin.
  */
 function apiDDExcluirRegulatorio(codReporte) {
-  ddExigirPerfil_(['ADMIN', 'GESTOR']);
+  const ctx = ddExigirPerfil_(['ADMIN', 'GESTOR']);
   const cod = String(codReporte || '');
   if (!/^[A-Za-z0-9_.-]{1,20}$/.test(cod)) throw new Error('Código do regulatório inválido.');
+  ddExigirReg_(ctx, cod);
   const s = DD_CONFIG.SHEETS;
   if (!ddLerComCache_(s.REGS).some(r => String(r.cod) === cod)) throw new Error('Regulatório não encontrado: ' + cod);
   const idsCampos = {};
@@ -550,6 +578,7 @@ function apiDDSalvarCheck(check) {
   const ctx = ddExigirAcesso_();
   check = check || {};
   ddExigirReg_(ctx, check.codReporte);
+  ddExigirRegDoItem_(ctx, DD_CONFIG.SHEETS.CHECKS, check.id); // check existente: vale o regulatório dele
   if (!/^DQ-[A-Za-z0-9-]{1,20}$/.test(String(check.id || ''))) throw new Error('Identificador do check inválido.');
   if (!texto_(check.descricao, 2000)) throw new Error('Descreva o data quality check.');
   const existente = ddLerComCache_(DD_CONFIG.SHEETS.CHECKS).some(k => String(k.id) === String(check.id));
@@ -564,16 +593,20 @@ function apiDDSalvarCheck(check) {
 }
 
 function apiDDExcluirCheck(idCheck) {
-  ddExigirPerfil_(['ADMIN', 'GESTOR']);
+  const ctx = ddExigirPerfil_(['ADMIN', 'GESTOR']);
+  ddExigirRegDoItem_(ctx, DD_CONFIG.SHEETS.CHECKS, idCheck);
   return ddExcluir_(DD_CONFIG.SHEETS.CHECKS, idCheck);
 }
 
 /** Passo do lineage de um campo (sistema, tabela e coluna). Somente Gestor ou Admin. */
 function apiDDSalvarLineage(passo) {
-  ddExigirPerfil_(['ADMIN', 'GESTOR']);
+  const ctx = ddExigirPerfil_(['ADMIN', 'GESTOR']);
   passo = passo || {};
   if (!/^LN-[A-Za-z0-9-]{1,20}$/.test(String(passo.id || ''))) throw new Error('Identificador do passo de lineage inválido.');
   if (!/^DD-[A-Za-z0-9-]{1,20}$/.test(String(passo.idCampo || ''))) throw new Error('Campo do lineage inválido.');
+  ddExigirRegDoItem_(ctx, DD_CONFIG.SHEETS.LINEAGE, passo.id);
+  ddExigirRegDoItem_(ctx, DD_CONFIG.SHEETS.CAMPOS, passo.idCampo);
+  if (passo.codReporte !== undefined) ddExigirReg_(ctx, passo.codReporte);
   if (!texto_(passo.sistema, 200)) throw new Error('Informe o sistema deste passo do lineage.');
   passo.camada = enum_(passo.camada, DD_CONFIG.CAMADAS, 'ORIGEM');
   passo.ordem = String(DD_CONFIG.CAMADAS.indexOf(passo.camada) + 1);
@@ -581,7 +614,8 @@ function apiDDSalvarLineage(passo) {
 }
 
 function apiDDExcluirLineage(idPasso) {
-  ddExigirPerfil_(['ADMIN', 'GESTOR']);
+  const ctx = ddExigirPerfil_(['ADMIN', 'GESTOR']);
+  ddExigirRegDoItem_(ctx, DD_CONFIG.SHEETS.LINEAGE, idPasso);
   return ddExcluir_(DD_CONFIG.SHEETS.LINEAGE, idPasso);
 }
 

@@ -7,7 +7,8 @@
  *
  *   Perfis do Dicionário:
  *     ADMIN   -> vê tudo, registra envios e é o único com a área de Configurações
- *     GESTOR  -> vê todos os regulatórios e edita o conteúdo; registra envio só com o papel Envio
+ *     GESTOR  -> vê só os regulatórios concedidos (como o Usuário) e edita o conteúdo deles;
+ *                registra envio só com o papel Envio
  *     USUARIO -> vê só os regulatórios concedidos (por área, herdada pelas subpastas, ou por report)
  *   Papel em cada concessão: CONSULTA (vê) ou ENVIO (Report Owner: vê e registra envios).
  *   O dono do Web App é sempre ADMIN (primeiro acesso antes de qualquer cadastro).
@@ -156,12 +157,10 @@ function ddExigirPerfil_(perfis) {
   return ctx;
 }
 
-/** Papel no regulatório: ENVIO, CONSULTA ou ''. Admin tem Envio em tudo; Gestor vê tudo (Envio só se concedido). */
+/** Papel no regulatório: ENVIO, CONSULTA ou ''. Admin tem Envio em tudo; Gestor e Usuário, só o que foi concedido. */
 function ddPapelNoReg_(ctx, reg) {
   if (ctx.perfil === 'ADMIN') return 'ENVIO';
-  const papel = ddcPapel(ctx.acessos, reg);
-  if (ctx.perfil === 'GESTOR') return papel || 'CONSULTA';
-  return papel;
+  return ddcPapel(ctx.acessos, reg);
 }
 
 /** Códigos dos regulatórios que o usuário pode ver: { '3040': 'ENVIO', ... }. */
@@ -174,9 +173,9 @@ function ddCodsVisiveis_(ctx) {
   return mapa;
 }
 
-/** Garante que o usuário vê o regulatório (para gravações ligadas a um reporte). */
+/** Garante que o usuário vê o regulatório (para gravações ligadas a um reporte). Só o Admin passa direto. */
 function ddExigirReg_(ctx, cod) {
-  if (ddEhGestao_(ctx)) return;
+  if (ctx.perfil === 'ADMIN') return;
   const reg = ddLerComCache_(DD_CONFIG.SHEETS.REGS).find(r => String(r.cod) === String(cod));
   if (!reg || !ddPapelNoReg_(ctx, reg)) throw new Error('ACESSO NEGADO: você não tem acesso ao regulatório ' + cod + '.');
 }

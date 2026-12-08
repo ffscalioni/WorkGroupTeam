@@ -145,7 +145,16 @@
   .st-tarde{background:#fef3c7;color:#92400e;margin-left:4px}
   tr.lin-ATRASADO td:first-child{box-shadow:inset 3px 0 #dc2626} tr.lin-NO_PRAZO td:first-child{box-shadow:inset 3px 0 #d97706}
   tr.lin-ENVIADO td:first-child{box-shadow:inset 3px 0 #16a34a} tr.lin-NAO_INICIADO td{color:#64748b}
-  .egrupo{margin-bottom:14px} .egrupo > .etop{font-weight:700;font-size:13px;margin:0 0 6px;display:flex;gap:8px;align-items:center;cursor:pointer;user-select:none}
+  .egrupo{margin-bottom:8px;border:1px solid var(--border);border-radius:10px;background:var(--card)}
+  .egrupo > .etop{font-weight:700;font-size:13px;padding:9px 12px;display:flex;gap:10px;align-items:center;cursor:pointer;user-select:none;flex-wrap:wrap}
+  .egrupo > .etop:hover{background:#f8fafc;border-radius:10px}
+  .egrupo > .tblwrap{border-top:1px solid var(--border);border-radius:0 0 10px 10px}
+  .etop .seta{width:12px;color:var(--muted)} .etop .enome{min-width:160px}
+  .ebul{display:inline-flex;gap:12px;flex-wrap:wrap;margin-left:auto;font-weight:600;font-size:12px}
+  .ebul span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+  .ebul i{width:10px;height:10px;border-radius:50%;display:inline-block}
+  .eb-ATRASADO{background:#dc2626} .eb-NO_PRAZO{background:#f59e0b} .eb-NAO_INICIADO{background:#94a3b8}
+  .eb-SEM_REGRA{background:#fff;border:1.5px dashed #94a3b8} .eb-EVENTO{background:#6366f1} .eb-ENVIADO{background:#16a34a}
   .echk{display:flex;gap:6px;align-items:center;font-size:12.5px;white-space:nowrap;padding-bottom:8px} .echk input{width:auto}
   .eacao{visibility:hidden} tr:hover .eacao{visibility:visible}
   .ciclo{border:1px solid var(--border);border-radius:10px;padding:10px 12px;background:#fff;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0}
@@ -2752,7 +2761,8 @@
 
   /* ---------- ABA 2: envios (monitor de prazos e registro do arquivo enviado) ----------
      Situação de cada report: ddcSituacao (bloco DD_COMUM, o mesmo usado pelo servidor). */
-  const ENV = { kpi: '', recolhidos: {}, verTodos: false };
+  // Áreas começam fechadas (só a linha com as bolinhas de status); abertos = áreas que o usuário abriu
+  const ENV = { kpi: '', abertos: {}, verTodos: false };
   const ST_ORDEM = { ATRASADO: 0, NO_PRAZO: 1, NAO_INICIADO: 2, SEM_REGRA: 3, EVENTO: 4, ENVIADO: 5 };
   const ST_ROTULO = { ATRASADO: 'Atrasado', NO_PRAZO: 'No prazo', ENVIADO: 'Enviado', NAO_INICIADO: 'Não iniciado', EVENTO: 'Por evento', SEM_REGRA: 'Prazo não configurado' };
   function hojeLocal() { return new Date().toLocaleDateString('sv-SE'); }
@@ -2810,9 +2820,11 @@
     const podeAlgum = todas.some(x => x.papel === 'ENVIO');
     $('btnNovoEnvio').classList.toggle('hidden', !podeAlgum);
     $('eGrupos').innerHTML = Object.keys(grupos).sort().map(area => {
-      const itens = grupos[area], fechado = !!ENV.recolhidos[area];
-      const nA = itens.filter(x => x.s.status === 'ATRASADO').length;
-      return `<div class="egrupo"><div class="etop" data-area="${esc(area)}">${fechado ? '▸' : '▾'} ${esc(area)} <span class="cmut">(${itens.length})</span>${nA ? ` <span class="st st-ATRASADO">! ${nA}</span>` : ''}</div>
+      // Fechada por padrão; abre ao clicar (ou sozinha quando há busca por texto, para mostrar o que achou)
+      const itens = grupos[area], fechado = !ENV.abertos[area] && !q;
+      const bolinhas = Object.keys(ST_ORDEM).map(st => { const n = itens.filter(x => x.s.status === st).length;
+        return n ? `<span title="${esc(ST_ROTULO[st])}"><i class="eb-${st}"></i>${n} ${esc(ST_ROTULO[st].toLowerCase())}</span>` : ''; }).join('');
+      return `<div class="egrupo"><div class="etop" data-area="${esc(area)}" title="${fechado ? 'Clique para ver os reports' : 'Clique para fechar'}"><span class="seta">${fechado ? '▸' : '▾'}</span><span class="enome">${esc(area)} <span class="cmut">(${plural(itens.length, 'report', 'reports')})</span></span><span class="ebul">${bolinhas}</span></div>
         ${fechado ? '' : `<div class="tblwrap" style="max-height:none"><table><thead><tr><th>Report</th><th>Periodicidade</th><th>Data-base</th><th>Prazo</th><th>Situação</th><th>Último envio</th><th></th></tr></thead><tbody>
         ${itens.map(x => `<tr class="lin-${x.s.status}" data-envrep="${esc(x.reg.cod)}">
           <td><b>${esc(x.reg.cod)}</b><div class="cmut">${esc(x.reg.nome)}</div></td>
@@ -3088,7 +3100,7 @@
   }
   function acessosDe(email) { return ((CFG.dados && CFG.dados.acessos) || []).filter(a => String(a.email).toLowerCase() === String(email).toLowerCase()); }
   function resumoAcessos(u) {
-    if (u.perfil === 'ADMIN' || u.perfil === 'GESTOR') return 'Todos os reports';
+    if (u.perfil === 'ADMIN') return 'Todos os reports';
     const ac = acessosDe(u.email);
     if (!ac.length) return '<span class="cmut">nenhum</span>';
     const areas = ac.filter(a => a.escopoTipo === 'AREA'), reps = ac.filter(a => a.escopoTipo === 'REPORT');
@@ -3257,7 +3269,7 @@
   function efetivoTexto() {
     if (DRW.perfil === 'ADMIN') return 'Administrador: vê e envia todos os reports e acessa as Configurações.';
     const g = grantsLista();
-    const ve = DRW.perfil === 'GESTOR' ? DD.regs.length : DD.regs.filter(r => ddcPapel(g, r)).length;
+    const ve = DD.regs.filter(r => ddcPapel(g, r)).length;
     const owner = DD.regs.filter(r => ddcPapel(g, r) === 'ENVIO').length;
     const areaEnvio = g.filter(a => a.escopoTipo === 'AREA' && a.papel === 'ENVIO');
     return `Efetivo: vê ${plural(ve, 'report', 'reports')} · Report Owner de ${owner}` +
@@ -3282,7 +3294,7 @@
         ${DRW.modo === 'usuario' || DRW.modo === 'multi' ? `
           <label style="font-size:10.5px;font-weight:700;color:var(--muted);text-transform:uppercase">Perfil</label>
           <div class="radios" style="margin:4px 0 6px">${['USUARIO', 'GESTOR', 'ADMIN'].map(p => `<label><input type="radio" name="drwPerfil" value="${p}" ${DRW.perfil === p ? 'checked' : ''}> ${PERFIL_ROTULO[p]}</label>`).join('')}</div>
-          <div class="vnota">${{ USUARIO: 'Vê só os reports e áreas marcados abaixo. Área vale para tudo dentro dela, inclusive reports criados depois.', GESTOR: 'Vê todos os reports e edita o conteúdo. Marque abaixo só onde ele também é Report Owner (Envio).', ADMIN: 'Vê e envia tudo e acessa as Configurações.' }[DRW.perfil]}</div>
+          <div class="vnota">${{ USUARIO: 'Vê só os reports e áreas marcados abaixo. Área vale para tudo dentro dela, inclusive reports criados depois.', GESTOR: 'Vê só os reports e áreas marcados abaixo e edita o conteúdo deles (campos, checks, lineage e inventário). Envio = também é Report Owner.', ADMIN: 'Vê e envia tudo e acessa as Configurações.' }[DRW.perfil]}</div>
           ${DRW.modo === 'usuario' ? `<label style="display:flex;gap:6px;align-items:center;font-size:13px;margin-bottom:8px"><input type="checkbox" id="drwAtivo" style="width:auto" ${DRW.ativo !== 'Não' ? 'checked' : ''}> Ativo</label>` : ''}
           <label style="font-size:10.5px;font-weight:700;color:var(--muted);text-transform:uppercase">Abas</label>
           ${DRW.perfil === 'ADMIN' ? '<div class="vnota">Administrador vê todas as abas.</div>' : `
@@ -3329,7 +3341,7 @@
     let lista = [];
     if (DRW.modo === 'usuario') {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(DRW.email)) return alert('Informe um e-mail válido.');
-      if (DRW.perfil === 'USUARIO' && !grants.length && !confirm('Nenhum report ou área marcado: o usuário não vai ver nenhum regulatório. Salvar assim mesmo?')) return;
+      if (DRW.perfil !== 'ADMIN' && !grants.length && !confirm('Nenhum report ou área marcado: o usuário não vai ver nenhum regulatório. Salvar assim mesmo?')) return;
       lista = [{ email: DRW.email, nome: DRW.nome, perfil: DRW.perfil, ativo: DRW.ativo, acessos: grants, abas }];
     } else if (DRW.modo === 'multi') {
       const emails = emailsDoTexto(DRW.emails);
@@ -4511,7 +4523,7 @@
     const bt = ev.target.closest('[data-regenvio]');
     if (bt) return abrirRegistroEnvio(bt.getAttribute('data-regenvio'));
     const g = ev.target.closest('[data-area]');
-    if (g) { const a = g.getAttribute('data-area'); ENV.recolhidos[a] = !ENV.recolhidos[a]; return renderEnvios(); }
+    if (g) { const a = g.getAttribute('data-area'); ENV.abertos[a] = !ENV.abertos[a]; return renderEnvios(); }
     const tr = ev.target.closest('tr[data-envrep]');
     if (tr) { ENV.verTodos = false; abrirEnvioReport(tr.getAttribute('data-envrep')); }
   });

@@ -46,7 +46,7 @@ function envObterAba_(ss) {
 
 /** Envios dos regulatórios que o usuário vê. */
 function envListarVisiveis_(ctx, visiveis) {
-  return envLer_().filter(e => ddEhGestao_(ctx) || visiveis[String(e.codReporte)]);
+  return envLer_().filter(e => ctx.perfil === 'ADMIN' || visiveis[String(e.codReporte)]);
 }
 
 /* ============================== PASTAS NO DRIVE ============================== */

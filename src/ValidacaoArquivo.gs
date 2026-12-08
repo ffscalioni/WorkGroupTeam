@@ -177,9 +177,10 @@ function valGravarRegras_(itens) {
 
 /** Salva (ou limpa, com regraExec vazio) a regra executável de um data quality check. Somente Gestor ou Admin. */
 function apiDDSalvarRegraCheck(idCheck, regraExec) {
-  ddExigirPerfil_(['ADMIN', 'GESTOR']);
+  const ctx = ddExigirPerfil_(['ADMIN', 'GESTOR']);
   const id = String(idCheck || '');
   if (!/^DQ-[A-Za-z0-9-]{1,20}$/.test(id)) throw new Error('Identificador do check inválido.');
+  ddExigirRegDoItem_(ctx, DD_CONFIG.SHEETS.CHECKS, id);
   return valGravarRegras_([{ id, regraExec: valNormalizarRegra_(regraExec) }]);
 }
 
@@ -188,12 +189,13 @@ function apiDDSalvarRegraCheck(idCheck, regraExec) {
  * @param {Array<{id: string, regraExec: (string|Object)}>} lista
  */
 function apiDDSalvarRegrasEmLote(lista) {
-  ddExigirPerfil_(['ADMIN', 'GESTOR']);
+  const ctx = ddExigirPerfil_(['ADMIN', 'GESTOR']);
   if (!Array.isArray(lista) || !lista.length) throw new Error('Nenhuma regra para salvar.');
   if (lista.length > 1000) throw new Error('Máximo de 1000 regras por envio.');
   const itens = lista.map(it => {
     const id = String((it || {}).id || '');
     if (!/^DQ-[A-Za-z0-9-]{1,20}$/.test(id)) throw new Error('Identificador do check inválido: ' + id);
+    ddExigirRegDoItem_(ctx, DD_CONFIG.SHEETS.CHECKS, id);
     return { id, regraExec: valNormalizarRegra_(it.regraExec) };
   });
   return valGravarRegras_(itens);

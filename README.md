@@ -21,7 +21,7 @@ Aplicativo Web Serverless para gestão visual de **Times Configuráveis, Objetiv
 - **Solicitação de acesso:** grava em `DD_Solicitacoes` e manda e-mail para o endereço configurado (padrão: fabricio.scalionidesousa.contractor@bbva.com) com o botão "Analisar no app", que abre Configurações › Solicitações. Uma solicitação pendente por pessoa; quem já pediu vê o status. Aprovação e recusa (com motivo) avisam o solicitante por e-mail.
 
 ## Dicionário de Dados — perfis e Configurações
-- **Perfis:** **Administrador** (vê e envia tudo e é o único com ⚙️ Configurações), **Gestor** (vê todos os regulatórios e edita o conteúdo; registra envio só se tiver o papel Envio) e **Usuário** (vê só o que foi concedido).
+- **Perfis:** **Administrador** (vê e envia tudo e é o único com ⚙️ Configurações), **Gestor** (vê só os regulatórios concedidos, como o Usuário, e edita o conteúdo deles — inventário, campos, checks, regras e lineage; não consegue criar nem mover um regulatório para fora das suas áreas; registra envio só se tiver o papel Envio) e **Usuário** (vê só o que foi concedido).
 - **Abas por usuário** (coluna `abas` de `DD_Usuarios`, gravada pelo nome do cabeçalho): no painel do usuário, marque as abas que ele vê (Inventário, Campos, Garantias 3040, Validar arquivo, Issues de DQ, Envios). Vazio = todas, então quem já estava cadastrado continua vendo tudo até o administrador desmarcar. Administrador sempre vê todas. A tela esconde as abas não liberadas e o servidor recusa as chamadas de Validar, Issues e Envios de quem não tem a aba. "Conceder" e "Copiar acessos de…" mantêm (ou copiam) as abas do cadastro.
 - **Lista de campos:** o filtro CDE abre em "Somente CDE"; a última seleção dos filtros (reporte, CDE, Data Owner, status no ADA e busca) fica guardada no navegador e volta ao reabrir a página.
 - **Ordem das abas:** Inventário, Campos/Lineage & DQ, Garantias 3040, Validar arquivo, Issues de DQ, Envios (lista `DDC_ABAS` no bloco comum).
@@ -35,7 +35,7 @@ Aplicativo Web Serverless para gestão visual de **Times Configuráveis, Objetiv
 - Todos os dados do Dicionário (inventário, campos, checks, lineage, validações, issues e envios) são filtrados no servidor pelo acesso de quem chama.
 
 ## Dicionário de Dados — aba "📬 Envios"
-- **Monitor:** tabela agrupada por área com indicadores clicáveis. Situação com cor, ícone e texto:
+- **Monitor:** uma linha por área, fechada por padrão, com bolinhas coloridas e a quantidade de reports em cada situação (atrasado, no prazo, não iniciado, prazo não configurado, por evento, enviado). Clique na linha para abrir a lista dos reports da área e clique de novo para fechar. Com texto na busca, as áreas abrem sozinhas. Indicadores clicáveis no topo. Situação com cor, ícone e texto:
   - ○ **Não iniciado** (cinza): nenhum envio registrado; o monitor começa a contar no primeiro envio.
   - ◷ **No prazo** (amarelo): janela aberta e sem envio da data-base cobrada ("Faltam N dias úteis", "Vence hoje").
   - ✓ **Enviado** (verde): a data-base cobrada já foi enviada; enviado depois do prazo leva a marca "⚑ N d.u. de atraso".
