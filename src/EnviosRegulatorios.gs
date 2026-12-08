@@ -141,6 +141,7 @@ function envInfoArquivo_(f, tipo) {
  */
 function apiDDIniciarUpload(info) {
   const ctx = ddExigirAcesso_();
+  ddExigirAba_(ctx, 'envios');
   info = info || {};
   const reg = envRegComEnvio_(ctx, info.cod);
   const dataBase = envDataBaseOk_(info.dataBase);
@@ -196,6 +197,7 @@ function apiDDEnviarParte(idUpload, inicio, base64) {
 /** Copia para a pasta do envio um arquivo que já está no Drive (link ou ID). */
 function apiDDCopiarArquivoDrive(info) {
   const ctx = ddExigirAcesso_();
+  ddExigirAba_(ctx, 'envios');
   info = info || {};
   const reg = envRegComEnvio_(ctx, info.cod);
   const dataBase = envDataBaseOk_(info.dataBase);
@@ -218,6 +220,7 @@ function apiDDCopiarArquivoDrive(info) {
  */
 function apiDDRegistrarEnvio(dados) {
   const ctx = ddExigirAcesso_();
+  ddExigirAba_(ctx, 'envios');
   dados = dados || {};
   const reg = envRegComEnvio_(ctx, dados.cod);
   const dataBase = envDataBaseOk_(dados.dataBase);

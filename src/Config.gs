@@ -7,6 +7,8 @@
  */
 const APP_CONFIG = Object.freeze({
   APP_NAME: 'Workspace Team Hub — Gestão Multi-Times',
+  // Ícone da aba do navegador (logo do BBVA, servido pelo site do banco)
+  FAVICON_URL: 'https://www.bbva.com/wp-content/themes/coronita-bbvacom/assets/images/comun/favicon.ico',
   VERSION: '4.2.0',
   TIMEZONE: 'America/Sao_Paulo',
 

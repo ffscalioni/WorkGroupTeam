@@ -191,11 +191,11 @@
 
 <div class="tabs" id="barraAbas">
   <button class="tab on" data-aba="regs" title="Inventário de Regulatórios">🗂️ Inventário</button>
-  <button class="tab" data-aba="envios" title="Monitor de envios e registro do arquivo enviado">📬 Envios <span class="bdg b-dan hidden" id="nEnviosAtras"></span></button>
   <button class="tab" data-aba="campos" title="Campos, Lineage & Data Quality">🧬 Campos, Lineage & DQ</button>
-  <button class="tab" data-aba="validar" title="Validar arquivo">🧪 Validar arquivo</button>
   <button class="tab" data-aba="garantias" title="Preencher ou editar as garantias (Gar) do XML do 3040">🛡️ Garantias 3040</button>
+  <button class="tab" data-aba="validar" title="Validar arquivo">🧪 Validar arquivo</button>
   <button class="tab" data-aba="issues" title="Issues de data quality">🚩 Issues de DQ <span class="bdg b-dan hidden" id="nIssuesPend"></span></button>
+  <button class="tab" data-aba="envios" title="Monitor de envios e registro do arquivo enviado">📬 Envios <span class="bdg b-dan hidden" id="nEnviosAtras"></span></button>
 </div>
 
 <main>
@@ -235,7 +235,7 @@
     <div class="kpis" id="kpisCampos"></div>
     <div class="filtros">
       <div class="f" style="min-width:260px"><label>Reporte</label><select id="fCampoRep"></select></div>
-      <div class="f"><label>CDE</label><select id="fCampoCde"><option value="">Todos</option><option value="Sim">Somente CDE</option><option value="Não">Não CDE</option></select></div>
+      <div class="f"><label>CDE</label><select id="fCampoCde"><option value="">Todos</option><option value="Sim" selected>Somente CDE</option><option value="Não">Não CDE</option></select></div>
       <div class="f"><label>Data Owner</label><select id="fCampoOwner"><option value="">Todos</option><option value="__SEM__">Sem Data Owner</option></select></div>
       <div class="f"><label>Status no ADA</label><select id="fCampoAda"><option value="">Todos</option></select></div>
       <div class="f" style="flex:1;min-width:200px"><label>Busca</label><input id="fCampoBusca" placeholder="Dado, atributo, bloco, sistema..."></div>
@@ -442,9 +442,10 @@
     if (DD.urlApp) $('lnkPortal').href = DD.urlApp;
     if (DD.planilhaUrl) { $('lnkPlanilha').href = DD.planilhaUrl; $('lnkPlanilha').classList.remove('hidden'); }
     atualizarCabecalho();
+    aplicarAbasPermitidas();
     iniciarTela();
     if (abaAtual === 'validar') carregarValidacoes(); // alguém pode ter registrado uma validação
-    if (TEM_SERVIDOR) carregarIssues(); // e tratado ou aberto issues (o contador da aba fica sempre atualizado)
+    if (TEM_SERVIDOR && abaPermitida('issues')) carregarIssues(); // e tratado ou aberto issues (o contador da aba fica sempre atualizado)
     if (abaAtual === 'config') renderConfig();
     // Link do e-mail de solicitação (?config=solicitacoes) abre direto as Configurações
     if (TEM_SERVIDOR && DD.podeConfigurar && !aplicarEstado._url && google.script.url) {
@@ -501,23 +502,43 @@
   }
 
   /* ---------- montagem ---------- */
+  /** Última seleção dos filtros da lista de campos, guardada neste navegador. */
+  const CHAVE_FILTROS_CAMPOS = 'DD_FILTROS_CAMPOS_V1';
+  function lerFiltrosCampos() {
+    try { return JSON.parse(localStorage.getItem(CHAVE_FILTROS_CAMPOS) || 'null'); } catch (e) { return null; }
+  }
+  function salvarFiltrosCampos() {
+    try {
+      localStorage.setItem(CHAVE_FILTROS_CAMPOS, JSON.stringify({ rep: $('fCampoRep').value, cde: $('fCampoCde').value,
+        owner: $('fCampoOwner').value, ada: $('fCampoAda').value, busca: $('fCampoBusca').value }));
+    } catch (e) {}
+  }
   function iniciarTela() {
     opcoes($('fRegEstado'), unicos(DD.regs.map(r => r.estado)), 'Todos');
     opcoes($('fRegRegulador'), unicos(DD.regs.map(r => r.regulador)), 'Todos');
     opcoes($('fRegArea'), unicos(DD.regs.map(r => r.area)), 'Todas');
-    const selRep = $('fCampoRep'), atual = selRep.value;
+    const primeira = !iniciarTela._filtros;
+    const filtrosSalvos = primeira ? lerFiltrosCampos() : null; // 1ª montagem: última seleção deste navegador
+    iniciarTela._filtros = true;
+    const selRep = $('fCampoRep'), atual = filtrosSalvos ? filtrosSalvos.rep : (primeira ? undefined : selRep.value);
     const cods = unicos(DD.campos.map(c => c.codReporte));
     selRep.innerHTML = '<option value="">Todos os reportes</option>' + cods.map(c => {
       const r = DD.regs.find(x => x.cod === c);
       const n = DD.campos.filter(x => x.codReporte === c).length;
       return `<option value="${esc(c)}">${esc(c)} — ${esc(r ? r.nome : '')} (${n})</option>`;
     }).join('');
-    selRep.value = atual || (cods.indexOf('3040') > -1 ? '3040' : '');
+    selRep.value = atual !== undefined && (atual === '' || cods.indexOf(atual) > -1) ? atual : (cods.indexOf('3040') > -1 ? '3040' : '');
     const selOwn = $('fCampoOwner'), ownAtual = selOwn.value;
     selOwn.innerHTML = '<option value="">Todos</option><option value="__SEM__">Sem Data Owner</option>' +
       unicos(DD.campos.map(c => c.dataOwner)).map(o => `<option value="${esc(o)}">${esc(o)}</option>`).join('');
     selOwn.value = ownAtual;
     opcoes($('fCampoAda'), unicos(DD.campos.map(c => c.statusAda)), 'Todos');
+    if (filtrosSalvos) {
+      // Só aplica o que ainda existe nas opções; o resto fica no padrão (CDE: Somente CDE)
+      const aplicarFiltro = (id, v) => { const el = $(id); if (v !== undefined && [...el.options].some(o => o.value === v)) el.value = v; };
+      aplicarFiltro('fCampoCde', filtrosSalvos.cde); aplicarFiltro('fCampoOwner', filtrosSalvos.owner); aplicarFiltro('fCampoAda', filtrosSalvos.ada);
+      if (typeof filtrosSalvos.busca === 'string') $('fCampoBusca').value = filtrosSalvos.busca;
+    }
     $('btnNovoReg').disabled = !DD.podeEditar;
     $('btnNovoCampo').disabled = !DD.podeEditar;
     renderRegs(); renderEnvios(); renderCampos(); iniciarValidar();
@@ -533,6 +554,16 @@
   ];
   const DDC_PERIODOS = { DIARIA: 'Diária', SEMANAL: 'Semanal', QUINZENAL: 'Quinzenal', MENSAL: 'Mensal', TRIMESTRAL: 'Trimestral', SEMESTRAL: 'Semestral', ANUAL: 'Anual', EVENTO: 'Por evento' };
   const DDC_PAPEL_PESO = { '': 0, CONSULTA: 1, ENVIO: 2 };
+  /* Abas da tela, na ordem da barra. Usuário com a coluna "abas" vazia vê todas; Admin sempre vê todas. */
+  const DDC_ABAS = [['regs', '🗂️ Inventário'], ['campos', '🧬 Campos, Lineage & DQ'], ['garantias', '🛡️ Garantias 3040'],
+    ['validar', '🧪 Validar arquivo'], ['issues', '🚩 Issues de DQ'], ['envios', '📬 Envios']];
+  /** Abas liberadas para o usuário: lista de chaves de DDC_ABAS (texto "a,b" da planilha; vazio = todas). */
+  function ddcAbasDoUsuario(textoAbas, perfil) {
+    const todas = DDC_ABAS.map(a => a[0]);
+    if (perfil === 'ADMIN') return todas;
+    const marcadas = String(textoAbas || '').split(/[\s,;]+/).filter(a => todas.indexOf(a) > -1);
+    return marcadas.length ? todas.filter(a => marcadas.indexOf(a) > -1) : todas;
+  }
   /* As 12 dimensões de qualidade da informação da Resolução Conjunta nº 18/2025 (CMN/BCB), na ordem da norma */
   const DDC_DIMENSOES_RC18 = ['Acessibilidade', 'Acurácia', 'Adaptabilidade', 'Clareza', 'Comparabilidade', 'Completude',
     'Confiabilidade', 'Consistência', 'Integridade', 'Rastreabilidade', 'Relevância', 'Tempestividade'];
@@ -829,7 +860,7 @@
     prev();
     $('btnSalvarReg').onclick = () => salvarReg(novo ? null : r);
     if ($('btnExcluirReg')) $('btnExcluirReg').onclick = () => excluirReg(r);
-    if (!novo) $('btnVerCampos').onclick = () => { fecharModal('mdReg'); $('fCampoRep').value = r.cod; trocarAba('campos'); renderCampos(); };
+    if (!novo) $('btnVerCampos').onclick = () => { fecharModal('mdReg'); $('fCampoRep').value = r.cod; salvarFiltrosCampos(); trocarAba('campos'); renderCampos(); };
     abrirModal('mdReg');
     renderRegs();
   }
@@ -3098,10 +3129,17 @@
         <td><input type="checkbox" data-sel="${esc(u.email)}" ${CFG.sel[u.email] ? 'checked' : ''}></td>
         <td><b>${esc(u.nome || '-')}</b><div class="cmut">${esc(u.email)}${String(u.email).toLowerCase() === dono ? ' · dono do app' : ''}</div></td>
         <td><span class="bdg ${u.perfil === 'ADMIN' ? 'b-cde' : u.perfil === 'GESTOR' ? 'b-info' : 'b-mut'}">${esc(PERFIL_ROTULO[u.perfil] || u.perfil)}</span></td>
-        <td>${resumoAcessos(u)}</td><td>${esc(ownerDe(u))}</td>
+        <td>${resumoAcessos(u)}${resumoAbas(u)}</td><td>${esc(ownerDe(u))}</td>
         <td><span class="bdg ${u.ativo === 'Não' ? 'b-dan' : 'b-ok'}">${u.ativo === 'Não' ? 'Inativo' : 'Ativo'}</span></td></tr>`).join('')
       || '<tr><td colspan="6" class="vazio">Nenhum usuário cadastrado. Use “+ Adicionar usuários”.</td></tr>';
   }
+  /** Abas do usuário na tabela: nada quando vê todas. */
+  function resumoAbas(u) {
+    if (u.perfil === 'ADMIN' || !String(u.abas || '').trim()) return '';
+    const abas = ddcAbasDoUsuario(u.abas, u.perfil);
+    return `<div class="cmut" title="${esc(abas.map(rotuloAba).join(', '))}">Abas: ${abas.length} de ${DDC_ABAS.length}</div>`;
+  }
+  function rotuloAba(chave) { return ((DDC_ABAS.find(a => a[0] === chave) || [chave, chave])[1]).replace(/^\S+\s/, ''); }
   function renderSolicitacoes() {
     const d = CFG.dados, sit = $('sSit').value;
     const rotEscopo = s => s.replace(/^AREA:/, '📁 ').replace(/^REPORT:/, '').split('/').join(' › ');
@@ -3133,12 +3171,30 @@
         ${DD.regs.slice().sort((a, b) => ddcPastaReg(a).localeCompare(ddcPastaReg(b))).map(r => `<tr data-cod="${esc(r.cod)}"><td><b>${esc(r.cod)}</b></td><td>${esc(r.area || '-')}</td><td><code>${esc(ddcPastaReg(r))}</code>${r.pastaDrive ? '' : ' <span class="cmut">(automática)</span>'}</td></tr>`).join('')}
       </tbody></table></div>
       <div class="sec-t">Feriados nacionais considerados em ${ano}</div>
-      <div class="vnota">${Object.keys(ddcFeriados(ano)).sort().map(fmtData).join(' · ')}</div>`;
+      <div class="vnota">${Object.keys(ddcFeriados(ano)).sort().map(fmtData).join(' · ')}</div>
+      <div class="sec-t">Zerar validações e issues</div>
+      <div class="vnota">Apaga todo o histórico da aba Validar arquivo e todos os issues de data quality (ex.: os de teste, antes de rodar com a área).
+        Os PDFs e resultados no Drive vão para a lixeira. As regras dos checks e o restante do Dicionário não mudam.</div>
+      <div style="display:flex;gap:8px;align-items:center;margin:6px 0 14px"><button class="dan" id="btnZerarVal">🗑️ Zerar validações e issues</button><span class="cmut" id="z_msg"></span></div>`;
     $('btnSalvarGeral').onclick = () => {
       $('g_msg').innerText = 'Salvando…';
       rodar('apiDDAdminSalvarConfig', { emailSolicitacoes: $('g_email').value.trim(), driveRaizId: $('g_raiz').value.trim() })
         .then(res => { aplicarDadosConfig(res); toast('Configurações salvas.'); })
         .catch(err => { $('g_msg').innerText = ''; alert(err.message); });
+    };
+    $('btnZerarVal').onclick = () => {
+      const conf = prompt('Isto apaga TODAS as validações registradas e TODOS os issues de data quality, de todos os usuários.\nOs PDFs vão para a lixeira do Drive.\n\nDigite ZERAR para confirmar:');
+      if (conf === null) return;
+      if (conf.trim().toUpperCase() !== 'ZERAR') return alert('Nada foi apagado: a confirmação precisa ser ZERAR.');
+      $('z_msg').innerText = 'Zerando…';
+      rodar('apiDDAdminZerarValidacoesIssues', 'ZERAR').then(r => {
+        VAL.validacoes = []; VAL.issues = []; VAL.registroAberto = null;
+        try { localStorage.removeItem(CHAVE_VALIDACOES); localStorage.removeItem(CHAVE_ISSUES); } catch (e) {}
+        if (r.versaoCache) { DD.versaoCache = String(r.versaoCache); salvarCacheLocal(); }
+        renderValidacoes(); renderIssues();
+        $('z_msg').innerText = `✓ ${plural(r.validacoes, 'validação apagada', 'validações apagadas')} · ${plural(r.issues, 'issue apagado', 'issues apagados')} · ${plural(r.arquivos, 'arquivo na lixeira', 'arquivos na lixeira')}` + (r.erros ? ` · ${r.erros} arquivo(s) não encontrados no Drive` : '');
+        toast('Validações e issues zerados.');
+      }).catch(err => { $('z_msg').innerText = ''; alert(err.message); });
     };
     $('btnGarantirPastas').onclick = () => {
       $('g_msg').innerText = 'Verificando as pastas no Drive… (pode levar alguns minutos)';
@@ -3149,14 +3205,17 @@
   }
 
   /* ----- painel lateral: usuário, vários usuários, copiar e conceder ----- */
-  const DRW = { modo: '', email: '', nome: '', perfil: 'USUARIO', ativo: 'Sim', grants: {}, emails: '', origem: '', solicitacao: null, filtro: '' };
+  const DRW = { modo: '', email: '', nome: '', perfil: 'USUARIO', ativo: 'Sim', grants: {}, emails: '', origem: '', solicitacao: null, filtro: '', abas: [] };
   function chaveGrant(a) { return a.escopoTipo + ':' + a.escopo; }
   function abrirDrawer(modo, opcoes) {
     opcoes = opcoes || {};
-    Object.assign(DRW, { modo, email: '', nome: '', perfil: 'USUARIO', ativo: 'Sim', grants: {}, emails: '', origem: '', solicitacao: null, filtro: '' }, opcoes);
+    // Abas: usuário novo vê todas; o já cadastrado com a coluna vazia também (o admin desmarca as que quiser tirar)
+    Object.assign(DRW, { modo, email: '', nome: '', perfil: 'USUARIO', ativo: 'Sim', grants: {}, emails: '', origem: '', solicitacao: null, filtro: '',
+      abas: DDC_ABAS.map(a => a[0]) }, opcoes);
     if (modo === 'usuario' && opcoes.email) {
       const u = CFG.dados.usuarios.find(x => String(x.email).toLowerCase() === String(opcoes.email).toLowerCase());
-      if (u) Object.assign(DRW, { email: u.email, nome: u.nome, perfil: u.perfil, ativo: u.ativo === 'Não' ? 'Não' : 'Sim', existente: true });
+      if (u) Object.assign(DRW, { email: u.email, nome: u.nome, perfil: u.perfil, ativo: u.ativo === 'Não' ? 'Não' : 'Sim', existente: true,
+        abas: ddcAbasDoUsuario(u.abas, 'USUARIO') });
       acessosDe(opcoes.email).forEach(a => { DRW.grants[chaveGrant(a)] = a.papel; });
     }
     DRW.abertos = {};
@@ -3224,7 +3283,10 @@
           <label style="font-size:10.5px;font-weight:700;color:var(--muted);text-transform:uppercase">Perfil</label>
           <div class="radios" style="margin:4px 0 6px">${['USUARIO', 'GESTOR', 'ADMIN'].map(p => `<label><input type="radio" name="drwPerfil" value="${p}" ${DRW.perfil === p ? 'checked' : ''}> ${PERFIL_ROTULO[p]}</label>`).join('')}</div>
           <div class="vnota">${{ USUARIO: 'Vê só os reports e áreas marcados abaixo. Área vale para tudo dentro dela, inclusive reports criados depois.', GESTOR: 'Vê todos os reports e edita o conteúdo. Marque abaixo só onde ele também é Report Owner (Envio).', ADMIN: 'Vê e envia tudo e acessa as Configurações.' }[DRW.perfil]}</div>
-          ${DRW.modo === 'usuario' ? `<label style="display:flex;gap:6px;align-items:center;font-size:13px;margin-bottom:8px"><input type="checkbox" id="drwAtivo" style="width:auto" ${DRW.ativo !== 'Não' ? 'checked' : ''}> Ativo</label>` : ''}` : ''}
+          ${DRW.modo === 'usuario' ? `<label style="display:flex;gap:6px;align-items:center;font-size:13px;margin-bottom:8px"><input type="checkbox" id="drwAtivo" style="width:auto" ${DRW.ativo !== 'Não' ? 'checked' : ''}> Ativo</label>` : ''}
+          <label style="font-size:10.5px;font-weight:700;color:var(--muted);text-transform:uppercase">Abas</label>
+          ${DRW.perfil === 'ADMIN' ? '<div class="vnota">Administrador vê todas as abas.</div>' : `
+          <div id="drwAbas" style="display:flex;flex-wrap:wrap;gap:4px 14px;margin:4px 0 10px">${DDC_ABAS.map(a => `<label style="display:flex;gap:5px;align-items:center;font-size:12.5px;white-space:nowrap"><input type="checkbox" data-aba-perm="${a[0]}" style="width:auto" ${DRW.abas.indexOf(a[0]) > -1 ? 'checked' : ''}> ${esc(a[1])}</label>`).join('')}</div>`}` : ''}
         ${comArvore ? `
           <input id="drwFiltro" placeholder="🔍 filtrar áreas ou reports (ex.: 3040)" value="${esc(DRW.filtro)}" style="margin-bottom:6px">
           <div class="arvore" id="drwArvore">${htmlArvore()}</div>` : ''}
@@ -3256,16 +3318,19 @@
     if ($('drwEmails')) DRW.emails = $('drwEmails').value;
     if ($('drwAtivo')) DRW.ativo = $('drwAtivo').checked ? 'Sim' : 'Não';
     if ($('drwOrigem')) DRW.origem = $('drwOrigem').value;
+    if ($('drwAbas')) DRW.abas = [...document.querySelectorAll('#drwAbas input[data-aba-perm]')].filter(c => c.checked).map(c => c.getAttribute('data-aba-perm'));
   }
   function emailsDoTexto(t) { return unicos(String(t || '').split(/[\s;,]+/).map(s => s.trim().toLowerCase()).filter(Boolean)); }
   function salvarDrawer() {
     guardarCamposDrawer();
     const grants = DRW.perfil === 'ADMIN' ? [] : grantsLista();
+    const abas = DRW.perfil === 'ADMIN' ? DDC_ABAS.map(a => a[0]) : DRW.abas;
+    if ((DRW.modo === 'usuario' || DRW.modo === 'multi') && !abas.length) return alert('Marque pelo menos uma aba.');
     let lista = [];
     if (DRW.modo === 'usuario') {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(DRW.email)) return alert('Informe um e-mail válido.');
       if (DRW.perfil === 'USUARIO' && !grants.length && !confirm('Nenhum report ou área marcado: o usuário não vai ver nenhum regulatório. Salvar assim mesmo?')) return;
-      lista = [{ email: DRW.email, nome: DRW.nome, perfil: DRW.perfil, ativo: DRW.ativo, acessos: grants }];
+      lista = [{ email: DRW.email, nome: DRW.nome, perfil: DRW.perfil, ativo: DRW.ativo, acessos: grants, abas }];
     } else if (DRW.modo === 'multi') {
       const emails = emailsDoTexto(DRW.emails);
       if (!emails.length) return alert('Informe pelo menos um e-mail.');
@@ -3273,14 +3338,15 @@
       if (invalidos.length) return alert('E-mails inválidos: ' + invalidos.join(', '));
       const ja = emails.filter(e => CFG.dados.usuarios.some(u => String(u.email).toLowerCase() === e));
       if (ja.length && !confirm(`${plural(ja.length, 'já está cadastrado', 'já estão cadastrados')} (${ja.join(', ')}) e terá os acessos substituídos. Continuar?`)) return;
-      lista = emails.map(e => ({ email: e, nome: (CFG.dados.usuarios.find(u => String(u.email).toLowerCase() === e) || {}).nome || '', perfil: DRW.perfil, ativo: 'Sim', acessos: grants }));
+      lista = emails.map(e => ({ email: e, nome: (CFG.dados.usuarios.find(u => String(u.email).toLowerCase() === e) || {}).nome || '', perfil: DRW.perfil, ativo: 'Sim', acessos: grants, abas }));
     } else if (DRW.modo === 'copiar') {
       const orig = CFG.dados.usuarios.find(u => u.email === DRW.origem);
       if (!orig) return alert('Escolha de quem copiar os acessos.');
       const emails = emailsDoTexto(DRW.emails).filter(e => e !== String(orig.email).toLowerCase());
       if (!emails.length) return alert('Informe para quem copiar.');
       const ac = acessosDe(orig.email).map(a => ({ escopoTipo: a.escopoTipo, escopo: a.escopo, papel: a.papel }));
-      lista = emails.map(e => ({ email: e, nome: (CFG.dados.usuarios.find(u => String(u.email).toLowerCase() === e) || {}).nome || '', perfil: orig.perfil, ativo: 'Sim', acessos: ac }));
+      lista = emails.map(e => ({ email: e, nome: (CFG.dados.usuarios.find(u => String(u.email).toLowerCase() === e) || {}).nome || '', perfil: orig.perfil, ativo: 'Sim', acessos: ac,
+        abas: ddcAbasDoUsuario(orig.abas, 'USUARIO') }));
     } else if (DRW.modo === 'conceder') {
       if (!grants.length) return alert('Marque pelo menos uma área ou report.');
       lista = Object.keys(CFG.sel).map(e => {
@@ -4399,7 +4465,17 @@
   window.addEventListener('beforeunload', ev => { if (!GAR.baixado && GAR.ops.some(garAlterada)) { ev.preventDefault(); ev.returnValue = ''; } });
 
   /* ---------- navegação e eventos ---------- */
+  /** Abas liberadas no cadastro do usuário (DD.abas vem do servidor; sem a informação, todas). */
+  function abaPermitida(aba) { return !Array.isArray(DD.abas) || DD.abas.indexOf(aba) > -1; }
+  function aplicarAbasPermitidas() {
+    document.querySelectorAll('#barraAbas .tab').forEach(b => b.classList.toggle('hidden', !abaPermitida(b.getAttribute('data-aba'))));
+    if (!abaPermitida(abaAtual)) {
+      const primeira = DDC_ABAS.map(a => a[0]).find(abaPermitida);
+      if (primeira) trocarAba(primeira);
+    }
+  }
   function trocarAba(aba) {
+    if (!abaPermitida(aba)) { toast('A aba não está liberada para o seu usuário.'); return; }
     abaAtual = aba;
     document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.getAttribute('data-aba') === aba));
     $('aba-regs').classList.toggle('hidden', aba !== 'regs');
@@ -4417,8 +4493,8 @@
   document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => trocarAba(b.getAttribute('data-aba'))));
   ['fRegEstado', 'fRegRegulador', 'fRegArea'].forEach(id => $(id).addEventListener('change', renderRegs));
   $('fRegBusca').addEventListener('input', renderRegs);
-  ['fCampoRep', 'fCampoCde', 'fCampoOwner', 'fCampoAda'].forEach(id => $(id).addEventListener('change', renderCampos));
-  $('fCampoBusca').addEventListener('input', renderCampos);
+  ['fCampoRep', 'fCampoCde', 'fCampoOwner', 'fCampoAda'].forEach(id => $(id).addEventListener('change', () => { salvarFiltrosCampos(); renderCampos(); }));
+  $('fCampoBusca').addEventListener('input', () => { salvarFiltrosCampos(); renderCampos(); });
   $('tbRegs').addEventListener('click', ev => { const tr = ev.target.closest('tr[data-cod]'); if (tr) abrirReg(tr.getAttribute('data-cod')); });
   $('tbValidacoes').addEventListener('click', ev => {
     if (ev.target.closest('a')) return;

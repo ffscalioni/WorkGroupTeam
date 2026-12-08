@@ -239,6 +239,7 @@ function valLerComCache_(nome) {
 /** Histórico das validações registradas (mais recentes primeiro). Qualquer membro cadastrado. */
 function apiDDListarValidacoes() {
   const ctx = ddExigirAcesso_(), papeis = ddCodsVisiveis_(ctx);
+  ddExigirAba_(ctx, 'validar');
   const lista = valLerComCache_().filter(x => !!papeis[String(x.codReporte)]).slice().sort((a, b) => String(b.dataHora).localeCompare(String(a.dataHora)));
   return { validacoes: lista, versaoCache: CacheManager.obterVersaoAtual(DD_CONFIG.VERSION_KEY) };
 }
@@ -444,6 +445,7 @@ function valHtmlRelatorio_(v, meta) {
  */
 function apiDDRegistrarValidacao(resumo) {
   const ctx = ddExigirAcesso_();
+  ddExigirAba_(ctx, 'validar');
   // Tela antiga (Dicionario.html anterior) manda o resumo em "regras", sem "verificacoes": o PDF sairia zerado.
   if (!resumo || !Array.isArray(resumo.verificacoes) || !resumo.kpis) {
     throw new Error('A tela do Dicionário está desatualizada em relação ao servidor. Cole o dist/3_Dicionario.html no arquivo ' +
@@ -596,6 +598,7 @@ function valLerResultadoDaRam_(id) {
  */
 function apiDDObterValidacao(idValidacao) {
   const ctx = ddExigirAcesso_();
+  ddExigirAba_(ctx, 'validar');
   const id = String(idValidacao || '');
   const registro = valLerComCache_().find(x => String(x.id) === id);
   if (!registro) throw new Error('Validação ' + id + ' não encontrada.');
@@ -633,6 +636,7 @@ function valMontarIssues_(v, meta, registro) {
 /** Issues de data quality (mais recentes primeiro). Qualquer membro cadastrado. */
 function apiDDListarIssues() {
   const ctx = ddExigirAcesso_(), papeis = ddCodsVisiveis_(ctx);
+  ddExigirAba_(ctx, 'issues');
   const lista = valLerComCache_(VAL_CONFIG.ISSUES).filter(x => !!papeis[String(x.codReporte)]).slice()
     .sort((a, b) => String(b.dataAnalise).localeCompare(String(a.dataAnalise)) || String(a.id).localeCompare(String(b.id)));
   return { issues: lista, versaoCache: CacheManager.obterVersaoAtual(DD_CONFIG.VERSION_KEY) };
@@ -647,6 +651,7 @@ function apiDDListarIssues() {
  */
 function apiDDTratarIssue(idIssue, dados) {
   const ctx = ddExigirAcesso_();
+  ddExigirAba_(ctx, 'issues');
   const id = String(idIssue || '');
   if (!/^ISS-[A-Za-z0-9-]{1,40}$/.test(id)) throw new Error('Identificador do issue inválido.');
   dados = dados || {};
@@ -685,6 +690,47 @@ function apiDDTratarIssue(idIssue, dados) {
       .setValues([cab.map((c, i) => issue[c] === undefined ? String(valores[linha][i]) : String(issue[c]))]);
     SpreadsheetApp.flush();
     return { ok: true, issue, versaoCache: versao };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* ============================== ZERAR (ADMIN) ============================== */
+
+/**
+ * Apaga o histórico de validações e os issues de data quality (ex.: os de teste antes de rodar com a área).
+ * Somente Admin, com a palavra ZERAR digitada na tela. Mantém o cabeçalho das abas.
+ * Os PDFs e os resultados completos no Drive vão para a lixeira (recuperáveis por 30 dias).
+ * Ordem do Hub: 1º RAM (listas vazias), 2º planilha.
+ * @param {string} confirmacao precisa ser "ZERAR"
+ */
+function apiDDAdminZerarValidacoesIssues(confirmacao) {
+  const ctx = ddExigirPerfil_(['ADMIN']);
+  if (String(confirmacao || '').trim().toUpperCase() !== 'ZERAR') throw new Error('Digite ZERAR para confirmar.');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const ss = ddObterPlanilha_();
+    const validacoes = valLerComCache_(), issues = valLerComCache_(VAL_CONFIG.ISSUES);
+    // PASSO 1: Cache de Memória do Servidor (RAM)
+    CacheManager.salvarEntidadePaginada(VAL_CONFIG.SHEET, [], DD_CONFIG.VERSION_KEY);
+    const versao = CacheManager.salvarEntidadePaginada(VAL_CONFIG.ISSUES, [], DD_CONFIG.VERSION_KEY);
+    const cache = CacheService.getScriptCache();
+    validacoes.forEach(v => { try { cache.remove(VAL_CONFIG.RAM_PREFIXO + v.id + '_n'); } catch (e) {} }); // sem o _n, as partes ficam órfãs e expiram
+    // PASSO 2: Planilha Google (mantém o cabeçalho)
+    [VAL_CONFIG.SHEET, VAL_CONFIG.ISSUES].forEach(nome => {
+      const sheet = ss.getSheetByName(nome);
+      if (sheet && sheet.getLastRow() > 1) sheet.deleteRows(2, sheet.getLastRow() - 1);
+    });
+    SpreadsheetApp.flush();
+    // Arquivos no Drive: lixeira (não apaga de vez)
+    let arquivos = 0;
+    const erros = [];
+    validacoes.forEach(v => [v.pdfId, v.resultadoId].filter(Boolean).forEach(id => {
+      try { DriveApp.getFileById(String(id)).setTrashed(true); arquivos++; } catch (e) { erros.push(id); }
+    }));
+    console.log(`Validações e issues zerados por ${ctx.email}: ${validacoes.length} validações, ${issues.length} issues, ${arquivos} arquivos na lixeira.`);
+    return { ok: true, validacoes: validacoes.length, issues: issues.length, arquivos, erros: erros.length, versaoCache: versao };
   } finally {
     lock.releaseLock();
   }

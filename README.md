@@ -22,11 +22,16 @@ Aplicativo Web Serverless para gestão visual de **Times Configuráveis, Objetiv
 
 ## Dicionário de Dados — perfis e Configurações
 - **Perfis:** **Administrador** (vê e envia tudo e é o único com ⚙️ Configurações), **Gestor** (vê todos os regulatórios e edita o conteúdo; registra envio só se tiver o papel Envio) e **Usuário** (vê só o que foi concedido).
+- **Abas por usuário** (coluna `abas` de `DD_Usuarios`, gravada pelo nome do cabeçalho): no painel do usuário, marque as abas que ele vê (Inventário, Campos, Garantias 3040, Validar arquivo, Issues de DQ, Envios). Vazio = todas, então quem já estava cadastrado continua vendo tudo até o administrador desmarcar. Administrador sempre vê todas. A tela esconde as abas não liberadas e o servidor recusa as chamadas de Validar, Issues e Envios de quem não tem a aba. "Conceder" e "Copiar acessos de…" mantêm (ou copiam) as abas do cadastro.
+- **Lista de campos:** o filtro CDE abre em "Somente CDE"; a última seleção dos filtros (reporte, CDE, Data Owner, status no ADA e busca) fica guardada no navegador e volta ao reabrir a página.
+- **Ordem das abas:** Inventário, Campos/Lineage & DQ, Garantias 3040, Validar arquivo, Issues de DQ, Envios (lista `DDC_ABAS` no bloco comum).
+- **Ícone da página:** logo do BBVA (`APP_CONFIG.FAVICON_URL`, servido pelo site do banco), em todas as páginas do Web App.
 - **Concessões** (`DD_Acessos`): por **área** (pasta do Drive; vale para tudo abaixo dela, inclusive reports criados depois) ou por **report**, com o papel **Consulta** ou **Envio (Report Owner)**. Concessões só somam acesso.
 - **⚙️ Configurações** (ícone no cabeçalho, com o número de solicitações pendentes):
   - **Usuários:** busca e filtros, painel lateral com a árvore de áreas e reports (marcar = conceder; papel ao lado; ramos com algo marcado abrem sozinhos; rodapé com o acesso efetivo), "+ Adicionar usuários" (vários e-mails de uma vez), "Copiar acessos de…" e ações em massa (conceder, alterar perfil, remover).
   - **Solicitações:** "Aprovar…" abre o painel já preenchido com o pedido; "Recusar" pede o motivo.
   - **Geral:** e-mail que recebe as solicitações, pasta raiz do Drive compartilhado, botão "Verificar e criar as pastas de todos os reports", pasta de cada report e feriados nacionais considerados.
+    **🗑️ Zerar validações e issues** (pede para digitar ZERAR): apaga todo o histórico de validações e todos os issues (RAM e planilha, mantendo o cabeçalho) e manda os PDFs e resultados do Drive para a lixeira. Regras dos checks e o restante do Dicionário não mudam.
 - Todos os dados do Dicionário (inventário, campos, checks, lineage, validações, issues e envios) são filtrados no servidor pelo acesso de quem chama.
 
 ## Dicionário de Dados — aba "📬 Envios"

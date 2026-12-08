@@ -24,7 +24,8 @@ const DD_ACESSO = Object.freeze({
   SOLICITACOES: 'DD_Solicitacoes',
   CONFIG: 'DD_Config',
   HEADERS: Object.freeze({
-    DD_Usuarios: ['email', 'nome', 'perfil', 'ativo', 'criadoEm', 'criadoPor', 'atualizadoEm', 'atualizadoPor'],
+    // abas: chaves de DDC_ABAS separadas por vírgula (vazio = todas as abas)
+    DD_Usuarios: ['email', 'nome', 'perfil', 'ativo', 'criadoEm', 'criadoPor', 'atualizadoEm', 'atualizadoPor', 'abas'],
     DD_Acessos: ['id', 'email', 'escopoTipo', 'escopo', 'papel'],
     DD_Solicitacoes: ['id', 'dataHora', 'email', 'nome', 'area', 'modulos', 'escopos', 'papel', 'justificativa', 'status', 'analisadoPor', 'analisadoEm', 'motivo'],
     DD_Config: ['chave', 'valor']
@@ -120,7 +121,25 @@ function ddContexto_() {
   let perfil = usuario ? enum_(String(usuario.perfil).toUpperCase(), DD_ACESSO.PERFIS, 'USUARIO') : 'SEM_ACESSO';
   if (ehDono) perfil = 'ADMIN';
   const acessos = email ? acLer_(DD_ACESSO.ACESSOS).filter(a => String(a.email).toLowerCase() === email) : [];
-  return { email, ehDono, usuario, perfil, acessos };
+  const abas = ddcAbasDoUsuario(usuario ? usuario.abas : '', perfil);
+  return { email, ehDono, usuario, perfil, acessos, abas };
+}
+
+/** Garante que a aba da tela está liberada para o usuário (cadastro de usuários > Abas). */
+function ddExigirAba_(ctx, aba) {
+  if (ctx.abas.indexOf(aba) === -1) {
+    const rot = (DDC_ABAS.find(a => a[0] === aba) || [aba, aba])[1];
+    throw new Error('ACESSO NEGADO: a aba ' + rot + ' não está liberada para você. Peça ao administrador do Dicionário.');
+  }
+}
+
+/** Normaliza a lista de abas recebida da tela: texto "a,b" (vazio = todas). undefined = não mexer. */
+function acNormalizarAbas_(abas) {
+  if (abas === undefined || abas === null) return undefined;
+  const todas = DDC_ABAS.map(a => a[0]);
+  const lista = (Array.isArray(abas) ? abas : String(abas).split(/[\s,;]+/)).map(String).filter(a => todas.indexOf(a) > -1);
+  if (!lista.length) throw new Error('Marque pelo menos uma aba para o usuário.');
+  return lista.length === todas.length ? '' : todas.filter(a => lista.indexOf(a) > -1).join(',');
 }
 
 function ddEhGestao_(ctx) { return ctx.perfil === 'ADMIN' || ctx.perfil === 'GESTOR'; }
@@ -285,7 +304,7 @@ function acPaginaSolicitacao_(moduloPedido) {
     };
   }
 </script></body></html>`;
-  return HtmlService.createHtmlOutput(html).setTitle('Solicitar acesso').addMetaTag('viewport', 'width=device-width, initial-scale=1');
+  return HtmlService.createHtmlOutput(html).setTitle('Solicitar acesso').setFaviconUrl(APP_CONFIG.FAVICON_URL).addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
 function unicosLista_(l) { return Array.from(new Set(l.filter(Boolean))).sort(); }
@@ -375,7 +394,8 @@ function acEscoposValidos_() {
 /**
  * Cria ou atualiza usuários e SUBSTITUI as concessões de cada um. Somente Admin.
  * Usado para salvar um usuário, incluir vários de uma vez, copiar acessos e mudar perfil em massa.
- * @param {Array<{email, nome, perfil, ativo, acessos: Array<{escopoTipo, escopo, papel}>}>} lista
+ * @param {Array<{email, nome, perfil, ativo, abas?: Array<string>, acessos: Array<{escopoTipo, escopo, papel}>}>} lista
+ *        abas: abas liberadas (todas = vazio na planilha); omitida, mantém a do cadastro
  * @param {{manterAcessos: boolean}} [opcoes] manterAcessos: só atualiza perfil/nome/ativo
  */
 function apiDDAdminSalvarUsuarios(lista, opcoes) {
@@ -398,15 +418,17 @@ function apiDDAdminSalvarUsuarios(lista, opcoes) {
       return { escopoTipo: tipo, escopo, papel: enum_(a.papel, DD_ACESSO.PAPEIS, 'CONSULTA') };
     });
     return { email, nome: texto_(u.nome, 120), perfil: enum_(String(u.perfil || '').toUpperCase(), DD_ACESSO.PERFIS, 'USUARIO'),
-      ativo: u.ativo === 'Não' ? 'Não' : 'Sim', acessos };
+      ativo: u.ativo === 'Não' ? 'Não' : 'Sim', acessos, abas: acNormalizarAbas_(u.abas) };
   });
   return acComLock_(() => {
     const agora = acAgora_();
     const usuarios = acLer_(DD_ACESSO.USUARIOS);
     limpos.forEach(u => {
       const atual = usuarios.find(x => String(x.email).toLowerCase() === u.email);
-      if (atual) Object.assign(atual, { nome: u.nome || atual.nome, perfil: u.perfil, ativo: u.ativo, atualizadoEm: agora, atualizadoPor: ctx.email });
-      else usuarios.push({ email: u.email, nome: u.nome, perfil: u.perfil, ativo: u.ativo, criadoEm: agora, criadoPor: ctx.email, atualizadoEm: agora, atualizadoPor: ctx.email });
+      // abas não informada (copiar/conceder): mantém a do cadastro; usuário novo vê todas
+      const abas = u.abas !== undefined ? u.abas : (atual ? String(atual.abas || '') : '');
+      if (atual) Object.assign(atual, { nome: u.nome || atual.nome, perfil: u.perfil, ativo: u.ativo, abas, atualizadoEm: agora, atualizadoPor: ctx.email });
+      else usuarios.push({ email: u.email, nome: u.nome, perfil: u.perfil, ativo: u.ativo, abas, criadoEm: agora, criadoPor: ctx.email, atualizadoEm: agora, atualizadoPor: ctx.email });
     });
     let versao = acGravarTudo_(DD_ACESSO.USUARIOS, usuarios);
     if (!opcoes.manterAcessos) {

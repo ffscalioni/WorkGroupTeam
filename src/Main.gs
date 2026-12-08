@@ -16,6 +16,7 @@ function doGet(e) {
   if (destino === 'dicionario') {
     return HtmlService.createHtmlOutputFromFile('Dicionario')
       .setTitle('Dicionário de Dados Regulatórios')
+      .setFaviconUrl(APP_CONFIG.FAVICON_URL)
       .addMetaTag('viewport', 'width=device-width, initial-scale=1');
   }
 
@@ -25,6 +26,7 @@ function doGet(e) {
   return pagina
     .evaluate()
     .setTitle(APP_CONFIG.APP_NAME)
+    .setFaviconUrl(APP_CONFIG.FAVICON_URL)
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }

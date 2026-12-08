@@ -390,6 +390,7 @@ function apiDDObterEstado() {
     perfil: ctx.perfil,
     podeEditar: ddEhGestao_(ctx),
     podeConfigurar: ctx.perfil === 'ADMIN',
+    abas: ctx.abas,
     papeis,
     temWorkgroup: m.hub,
     urlApp: ScriptApp.getService().getUrl(),
@@ -617,5 +618,6 @@ function ddPaginaPortal_() {
 </div></body></html>`;
   return HtmlService.createHtmlOutput(html)
     .setTitle('Hub — Escolha o módulo')
+    .setFaviconUrl(APP_CONFIG.FAVICON_URL)
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
