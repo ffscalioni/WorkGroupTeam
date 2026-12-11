@@ -365,10 +365,10 @@ function valHtmlRelatorio_(v, meta) {
   const barraDqs = totDq ? '<div class="bar stack">' + partes.filter(x => x[2]).map(x => img(x[0], (x[2] / totDq * 100).toFixed(2) + '%', 10)).join('') + '</div>' +
     '<div class="leg">' + partes.map(x => pontoImg(x[0]) + x[1] + ' <b>' + x[2] + '</b>').join('&nbsp;&nbsp;&nbsp;&nbsp;') + '</div>' : '';
 
-  // Conformidade por dimensão (as 12 do RC18 sempre, depois as fora do RC18)
+  // Conformidade por dimensão: só as 12 do RC18
   const linhaDim = d => {
     const semDado = d.pct === null;
-    return '<tr><td class="dn"' + (semDado ? ' style="color:#9aa3b5"' : '') + '>' + e(d.dimensao) + (d.rc18 ? '' : ' <small>fora do RC18</small>') + '</td>' +
+    return '<tr><td class="dn"' + (semDado ? ' style="color:#9aa3b5"' : '') + '>' + e(d.dimensao) + '</td>' +
       '<td class="db">' + (semDado ? '<div class="bar">' + img('trilha', '100%', 8) + '</div>' : barra(d.pct, 8)) + '</td>' +
       '<td class="dv">' + (semDado ? '<small>' + (d.situacao === 'sem-dq' ? 'sem DQ' : 'não executada') + '</small>'
         : '<b style="color:' + TXT[tomPct(d.pct)] + '">' + pctTxt(d.pct) + '%</b>') + '</td></tr>';
@@ -736,4 +736,72 @@ function apiDDAdminZerarValidacoesIssues(confirmacao) {
   } finally {
     lock.releaseLock();
   }
+}
+
+/**
+ * Gera de novo o PDF de uma validação registrada, com o layout atual (ex.: gráfico só com as 12 dimensões do RC18).
+ * Mantém id, data/hora, quem executou e o resultado guardado; troca só o PDF. Apenas ADMIN.
+ * O PDF antigo vai para a lixeira do Drive. Ordem: PDF no Drive → 1º RAM → 2º planilha (colunas pelo nome).
+ * @param {string} idValidacao
+ * @return {{ok: boolean, registro: Object, issues: number, versaoCache: *}}
+ */
+function apiDDAdminRegerarPdfValidacao(idValidacao) {
+  const ctx = ddExigirPerfil_(['ADMIN']);
+  const id = String(idValidacao || '');
+  const atual = valLerComCache_().find(x => String(x.id) === id);
+  if (!atual) throw new Error('Validação ' + id + ' não encontrada.');
+  if (!atual.resultadoId) throw new Error('A validação ' + id + ' foi registrada antes de o resultado completo ser guardado: não dá para regerar o PDF.');
+  let gz = valLerResultadoDaRam_(id);
+  if (!gz) {
+    try { gz = DriveApp.getFileById(atual.resultadoId).getBlob(); } catch (e) { throw new Error('O arquivo com o resultado da validação ' + id + ' não foi encontrado no Drive.'); }
+    gz.setContentType('application/x-gzip');
+  }
+  const v = valNormalizarResumo_(JSON.parse(Utilities.ungzip(gz).getDataAsString('UTF-8')));
+  // Mesmos dados do registro original: quem executou e quando não mudam
+  const meta = { id: atual.id, dataHora: atual.dataHora, usuario: atual.usuario, status: atual.status, totalOcorrencias: Number(atual.totalOcorrencias) || 0 };
+  const nomeBase = `${v.codReporte || atual.codReporte} - ${String(v.arquivo || atual.arquivo).replace(/\.[^.]+$/, '')} - ${meta.id}`.replace(/[\\/:*?"<>|]/g, '_');
+  const pdf = Utilities.newBlob(valHtmlRelatorio_(v, meta), MimeType.HTML, nomeBase + '.html').getAs(MimeType.PDF).setName(nomeBase + '.pdf');
+  const arquivoPdf = valObterPasta_().createFile(pdf);
+  const novo = Object.assign({}, atual, { pdfUrl: arquivoPdf.getUrl(), pdfId: arquivoPdf.getId() });
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  let versao, nIssues = 0;
+  try {
+    const ss = ddObterPlanilha_();
+    // PASSO 1: Cache de Memória do Servidor (RAM)
+    const lista = valLerComCache_().map(x => String(x.id) === id ? novo : x);
+    versao = CacheManager.salvarEntidadePaginada(VAL_CONFIG.SHEET, lista, DD_CONFIG.VERSION_KEY);
+    const issues = valLerComCache_(VAL_CONFIG.ISSUES);
+    nIssues = issues.filter(x => String(x.idValidacao) === id).length;
+    if (nIssues) {
+      versao = CacheManager.salvarEntidadePaginada(VAL_CONFIG.ISSUES,
+        issues.map(x => String(x.idValidacao) === id ? Object.assign({}, x, { pdfUrl: novo.pdfUrl }) : x), DD_CONFIG.VERSION_KEY);
+    }
+    // PASSO 2: Planilha Google (Persistência Física) — linha achada pelo id, colunas pelo nome
+    const trocar = (nomeAba, colChave, valores) => {
+      const sheet = ss.getSheetByName(nomeAba);
+      if (!sheet || sheet.getLastRow() < 2) return;
+      const dados = sheet.getDataRange().getValues();
+      const cab = dados[0].map(c => String(c).trim());
+      const iChave = cab.indexOf(colChave);
+      if (iChave === -1) return;
+      for (let r = 1; r < dados.length; r++) {
+        if (String(dados[r][iChave]) !== id) continue;
+        Object.keys(valores).forEach(c => {
+          const iCol = cab.indexOf(c);
+          if (iCol > -1) sheet.getRange(r + 1, iCol + 1).setValue(valores[c]);
+        });
+      }
+    };
+    trocar(VAL_CONFIG.SHEET, 'id', { pdfUrl: novo.pdfUrl, pdfId: novo.pdfId });
+    if (nIssues) trocar(VAL_CONFIG.ISSUES, 'idValidacao', { pdfUrl: novo.pdfUrl });
+    SpreadsheetApp.flush();
+  } finally {
+    lock.releaseLock();
+  }
+  // PDF antigo para a lixeira (dá para recuperar pelo Drive)
+  if (atual.pdfId && atual.pdfId !== novo.pdfId) { try { DriveApp.getFileById(String(atual.pdfId)).setTrashed(true); } catch (e) {} }
+  console.log(`PDF da validação ${id} regerado por ${ctx.email} (executor original mantido: ${atual.usuario}).`);
+  return { ok: true, registro: novo, issues: nIssues, versaoCache: versao };
 }

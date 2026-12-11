@@ -578,29 +578,26 @@
     'Confiabilidade', 'Consistência', 'Integridade', 'Rastreabilidade', 'Relevância', 'Tempestividade'];
   function ddcChaveDim(t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase(); }
   /**
-   * Conformidade por dimensão para o gráfico (tela e PDF): as 12 do RC18 sempre, mesmo sem DQ,
-   * e depois os tipos cadastrados fora do RC18. pct = null quando nada foi avaliado.
+   * Conformidade por dimensão para o gráfico (tela e PDF): só as 12 do RC18, sempre, mesmo sem DQ.
+   * DQs com tipo fora do RC18 (ex.: Validação, Formato) não entram no gráfico; seguem na tabela por verificação.
+   * pct = null quando nada foi avaliado.
    * situacao: 'avaliada' | 'sem-dq' (nenhum check da dimensão) | 'nao-executada' (há checks, nenhum avaliou registros)
    */
   function ddcConformidadeDimensoes(verificacoes, catalogo) {
-    const mapa = {}, lista = [];
-    const item = (nome, rc18) => {
-      const ch = ddcChaveDim(nome);
-      if (!mapa[ch]) { mapa[ch] = { dimensao: nome, rc18, nDq: 0, avaliados: 0, ok: 0, pct: null, situacao: 'sem-dq' }; lista.push(mapa[ch]); }
-      return mapa[ch];
-    };
-    DDC_DIMENSOES_RC18.forEach(d => item(d, true));
-    (catalogo || []).forEach(x => { item(x.tipo || 'Outros', false).nDq++; });
+    const mapa = {};
+    const lista = DDC_DIMENSOES_RC18.map(nome => (mapa[ddcChaveDim(nome)] = { dimensao: nome, rc18: true, nDq: 0, avaliados: 0, ok: 0, pct: null, situacao: 'sem-dq' }));
+    const dim = tipo => mapa[ddcChaveDim(tipo)] || null;
+    (catalogo || []).forEach(x => { const d = dim(x.tipo); if (d) d.nDq++; });
     (verificacoes || []).forEach(v => {
-      const d = item(v.tipo || 'Outros', false);
-      if (['OK', 'FALHA', 'ALERTA'].indexOf(v.status) === -1) return;
+      const d = dim(v.tipo);
+      if (!d || ['OK', 'FALHA', 'ALERTA'].indexOf(v.status) === -1) return;
       d.avaliados += Number(v.avaliados) || 0; d.ok += (Number(v.avaliados) || 0) - (Number(v.falhas) || 0);
     });
     lista.forEach(d => {
       if (d.avaliados) { d.pct = d.ok / d.avaliados * 100; d.situacao = 'avaliada'; }
       else d.situacao = d.nDq ? 'nao-executada' : 'sem-dq';
     });
-    return lista.filter(d => d.rc18 || d.nDq || d.avaliados);
+    return lista;
   }
 
   function ddcLimparPasta(p) {
@@ -2587,10 +2584,10 @@
   function htmlRelatorio(r) {
     const k = r.kpis, cls = s => STATUS_CLASSE[s] || 'NE';
     const pill = s => `<span class="dq-pill ${cls(s)}">${esc(s)}</span>`;
-    // As 12 dimensões do RC18 sempre aparecem (sem DQ = barra vazia), depois os tipos fora do RC18
+    // Só as 12 dimensões do RC18 (sem DQ = barra vazia)
     const barras = ddcConformidadeDimensoes(r.verificacoes, r.catalogo).map(d => {
       const pct = d.pct;
-      const rot = `${esc(d.dimensao)}${d.rc18 ? '' : ' <span class="cmut">(fora do RC18)</span>'}`;
+      const rot = esc(d.dimensao);
       const tit = d.situacao === 'avaliada' ? `${fmtN(d.ok)} de ${fmtN(d.avaliados)} registros OK · ${d.nDq} DQ(s)` : d.situacao === 'sem-dq' ? 'Nenhum data quality check cadastrado nesta dimensão' : `${d.nDq} DQ(s) cadastrado(s), nenhum avaliou registros`;
       return `<div class="dq-bar-row${pct === null ? ' dq-vazia' : ''}" title="${esc(tit)}"><span>${rot}</span><span class="dq-bar">${pct === null ? '' : `<span class="${pct >= 95 ? 'dq-g' : pct >= 80 ? 'dq-w' : 'dq-r'}" style="width:${pct.toFixed(1)}%"></span>`}</span>` +
         `<span class="dq-num">${pct === null ? (d.situacao === 'sem-dq' ? 'sem DQ' : 'não exec.') : pct.toFixed(1) + '%'}</span></div>`;
@@ -2651,6 +2648,7 @@
     $('vResultado').innerHTML = (reg ? `<div class="vreg-aberta">📂 Validação registrada <b>${esc(reg.id)}</b> · ${esc(reg.dataHora)} · por ${esc(reg.usuario)} · resultado
         <span class="bdg ${reg.status === 'Aprovado' ? 'b-ok' : 'b-dan'}">${esc(reg.status)}</span>
         ${/^https:\/{2}/.test(reg.pdfUrl || '') ? ` · <a target="_blank" rel="noopener" href="${esc(reg.pdfUrl)}">abrir o PDF</a>` : ''}
+        ${DD.perfil === 'ADMIN' && TEM_SERVIDOR && reg.resultadoId ? '<button class="sec" id="btnRegerarPdf" style="margin-left:10px;padding:2px 10px" title="Gera o PDF de novo com o layout atual, mantendo registro, data e quem executou">↻ Regerar PDF</button>' : ''}
         <button class="sec" id="btnFecharValAberta" style="margin-left:auto;padding:2px 10px">✕ Fechar</button></div>` : '') + htmlRelatorio(r) + (reg ? '' : `
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0">
         <button class="pri" id="btnRegistrarVal" ${TEM_SERVIDOR ? '' : 'disabled'}>📄 Registrar validação e gerar PDF</button>
@@ -2658,6 +2656,7 @@
           : 'Modo demonstração: o registro e o PDF só funcionam publicado no Apps Script.'}</span>
       </div>`);
     if ($('btnRegistrarVal')) $('btnRegistrarVal').onclick = registrarValidacao;
+    if ($('btnRegerarPdf')) $('btnRegerarPdf').onclick = ev => { ev.stopPropagation(); regerarPdfValidacao(reg.id); };
     if ($('btnFecharValAberta')) $('btnFecharValAberta').onclick = ev => { ev.stopPropagation(); VAL.resultado = null; VAL.registroAberto = null; renderResultado(); renderValidacoes(); };
     // Clique numa linha do relatório (ou num código de DQ): abre o data quality check
     $('vResultado').onclick = ev => {
@@ -2757,6 +2756,24 @@
       })
       .withFailureHandler(err => { $('vResultado').innerHTML = ''; alert('Não foi possível carregar a validação: ' + err.message); })
       .apiDDObterValidacao(id);
+  }
+
+  /** Admin: gera de novo o PDF de uma validação registrada (mesmo id, data e executor), com o layout atual. */
+  function regerarPdfValidacao(id) {
+    if (!confirm(`Regerar o PDF da validação ${id}?\n\nO registro, a data e quem executou não mudam. O PDF antigo vai para a lixeira do Drive e o registro e os issues passam a apontar para o novo.`)) return;
+    const btn = $('btnRegerarPdf'); if (btn) { btn.disabled = true; btn.innerText = 'Regerando…'; }
+    google.script.run
+      .withSuccessHandler(res => {
+        const novo = res.registro;
+        VAL.validacoes = VAL.validacoes.map(v => v.id === id ? novo : v); salvarValidacoesLocal();
+        VAL.issues = VAL.issues.map(x => x.idValidacao === id ? Object.assign({}, x, { pdfUrl: novo.pdfUrl }) : x); salvarIssuesLocal();
+        if (VAL.registroAberto && VAL.registroAberto.id === id) VAL.registroAberto = novo;
+        if (res.versaoCache) { DD.versaoCache = String(res.versaoCache); salvarCacheLocal(); }
+        renderResultado(); renderValidacoes(); renderIssues();
+        toast('PDF regerado' + (res.issues ? ` · ${res.issues} issue(s) atualizado(s).` : '.'));
+      })
+      .withFailureHandler(err => { if (btn) { btn.disabled = false; btn.innerText = '↻ Regerar PDF'; } alert('Não foi possível regerar o PDF: ' + err.message); })
+      .apiDDAdminRegerarPdfValidacao(id);
   }
 
   /* ---------- ABA 2: envios (monitor de prazos e registro do arquivo enviado) ----------
